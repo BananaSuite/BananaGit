@@ -17,6 +17,10 @@ comments, a label, a milestone, a release, a wiki, a webhook, a branch
 protection, an access token, an SSH key, a star, watches, a user block and a
 generic package.
 
+That rehearsal ran on Gitea 1.27.3; BananaGit has since moved to Gitea v28, whose
+migrations were not part of it. Run the rehearsal below against the release
+you are going to install before you move a real server.
+
 * **Without preparation the move fails.** Forgejo dropped two columns of the
   `notification` table; as soon as that table has rows, Gitea's migration 309
   cannot add them back and BananaGit does not start. `migration/forgejo-pre.sql`

@@ -47,7 +47,7 @@ anyone who can push tags can make servers skip to an older signed release.
 4. **Publish**, tag first:
 
    ```sh
-   git push origin v1.27.4.1
+   git push origin v28.4.0.1
    ```
 
    Then create a release for that tag on GitHub and on the mirror and upload
@@ -57,4 +57,4 @@ anyone who can push tags can make servers skip to an older signed release.
 5. **Verify** on any machine: `bananagit-update check` should name the new tag.
 
 A second release of the same Gitea version (a BananaGit-only fix) gets the
-next counter automatically: `v1.27.4.2`.
+next counter automatically: `v28.4.0.2`.

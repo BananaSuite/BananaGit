@@ -149,7 +149,7 @@ BananaGit then:
 BananaWiki Hosting, its wikis, BananaChat and BananaGit sign in and out
 together when they share the portal:
 
-* **Keep me signed in** is chosen once, on the portal's sign-in page. A
+* **Stay signed in** is chosen once, on the portal's sign-in page. A
   BananaWiki Hosting sign-in that asked to stay signed in (the portal's
   `keep_signed_in` claim) gets BananaGit's own "Remember this device" cookie
   (`[security] LOGIN_REMEMBER_DAYS`); any other ends with the browser.
@@ -173,7 +173,7 @@ everything it uses.
 ### Signing out after inactivity (shared and public computers)
 
 A web session without "Remember this device" (a password sign-in with the box
-unticked, or a BananaWiki Hosting sign-in without **Keep me signed in**) ends
+unticked, or a BananaWiki Hosting sign-in without **Stay signed in**) ends
 after 10 minutes nobody uses it, as on the portal, the wikis and BananaChat:
 
 ```ini

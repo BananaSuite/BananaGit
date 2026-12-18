@@ -85,9 +85,9 @@ SQLite and PostgreSQL.
 On a server that runs BananaGit under systemd:
 
 ```sh
-sudo mkdir -p /opt/bananagit/{config,releases/1.27.3.1,backups}
-sudo cp bananagit-1.27.3.1-linux-amd64 /opt/bananagit/releases/1.27.3.1/bananagit
-sudo ln -s releases/1.27.3.1/bananagit /opt/bananagit/current
+sudo mkdir -p /opt/bananagit/{config,releases/28.4.0.1,backups}
+sudo cp bananagit-28.4.0.1-linux-amd64 /opt/bananagit/releases/28.4.0.1/bananagit
+sudo ln -s releases/28.4.0.1/bananagit /opt/bananagit/current
 sudo cp -r bananagit/updater bananagit/bananagit-update /opt/bananagit/
 sudo ln -s /opt/bananagit/bananagit-update /usr/local/bin/bananagit-update
 ```
@@ -96,7 +96,7 @@ Write `/opt/bananagit/config/settings.json` with what differs from the
 defaults and with the installed version, for example:
 
 ```json
-{"version": "1.27.3.1", "user": "git", "app_ini": "/etc/gitea/app.ini"}
+{"version": "28.4.0.1", "user": "git", "app_ini": "/etc/gitea/app.ini"}
 ```
 
 | Key | Default | Meaning |

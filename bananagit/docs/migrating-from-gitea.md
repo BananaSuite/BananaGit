@@ -37,7 +37,7 @@ it. A server on SQLite needs a binary built with `TAGS="sqlite sqlite_unlock_not
    to the ones you kept, for example:
 
    ```json
-   {"version": "1.27.3.1", "service": "gitea", "user": "git", "app_ini": "/etc/gitea/app.ini"}
+   {"version": "28.4.0.1", "service": "gitea", "user": "git", "app_ini": "/etc/gitea/app.ini"}
    ```
 
 ## What changes for users
