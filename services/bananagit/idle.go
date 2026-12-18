@@ -16,7 +16,7 @@ import (
 )
 
 // Signing out after inactivity, as on BananaWiki Hosting, the wikis and BananaChat: a web session without
-// "Remember this device" (a shared or public computer; a BananaWiki Hosting sign-in without "Keep me signed in")
+// "Remember this device" (a shared or public computer; an E-PEEL sign-in without "Keep me signed in")
 // ends after [bananagit] IDLE_SIGN_OUT_MINUTES (10) without activity. Activity is what a person does: opening a
 // page or sending a form themselves (the browser marks those navigations Sec-Fetch-User: ?1), and typing,
 // clicking or scrolling, which bananagit/idle.js reports at most once a minute (POST ActivityPath). Requests that

@@ -3,6 +3,7 @@
 		<a class="ui button external-login-link tw-gap-3" data-require-appurl-check="true" rel="nofollow" href="{{AppSubUrl}}/user/oauth2/{{$provider.DisplayName | PathEscape}}">
 			{{$provider.IconHTML 24}} {{ctx.Locale.Tr "sign_in_with_provider" $provider.DisplayName}}
 		</a>
+		{{if eq $provider.Name "bananawiki"}}{{template "bananagit/signin_long_name" $provider.DisplayName}}{{end}}{{/* BananaGit */}}
 	{{end}}
 	{{if .EnableOpenIDSignIn}}
 		<a class="ui button external-login-link tw-gap-3" data-require-appurl-check="true" rel="nofollow" href="{{AppSubUrl}}/user/login/openid">

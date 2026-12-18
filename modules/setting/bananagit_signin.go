@@ -3,7 +3,7 @@
 
 package setting
 
-// BananaGit: the [bananagit] section. SIGNIN_MODE = hosting makes the BananaWiki Hosting OAuth2 source the only
+// BananaGit: the [bananagit] section. SIGNIN_MODE = hosting makes the E-PEEL OAuth2 source the only
 // way to sign in on the web; WIKI_URL and CHAT_URL are links to the other BananaSuite apps on the home page;
 // ALLOW_ACTING_ADMINS, HOSTING_SKIPS_LOCAL_2FA and PORTAL_LOOKUP_TOKEN belong to the sign-in batch
 // (bananagit/docs/bananawiki-hosting-login.md); IDLE_SIGN_OUT_MINUTES ends web sessions without "Remember this
@@ -18,7 +18,7 @@ import (
 
 const (
 	SignInModeBoth    = "both"    // Gitea's own sign-in methods, as configured in [service] and [openid]
-	SignInModeHosting = "hosting" // only the BananaWiki Hosting OAuth2 source
+	SignInModeHosting = "hosting" // only the E-PEEL OAuth2 source
 )
 
 var BananaGit = struct {
@@ -27,7 +27,7 @@ var BananaGit = struct {
 	ChatURL    string
 
 	AllowActingAdmins    bool   // accept sign-ins of hosting administrators acting as an account ("act" in userinfo)
-	HostingSkipsLocal2FA bool   // sign-ins through the BananaWiki Hosting source skip BananaGit's own two-step check
+	HostingSkipsLocal2FA bool   // sign-ins through the E-PEEL source skip BananaGit's own two-step check
 	PortalLookupToken    string // portal API token (scope accounts:lookup) for the Account links tool; empty: manual sub only
 	IdleSignOutMinutes   int    // a web session without "Remember this device" ends after this many idle minutes; 0: never
 }{

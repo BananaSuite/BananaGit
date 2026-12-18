@@ -1,7 +1,7 @@
 // Copyright 2026 The BananaGit Authors. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-// Package bananawiki implements a goth provider for BananaWiki Hosting, a plain
+// Package bananawiki implements a goth provider for E-PEEL, a plain
 // OAuth 2.0 provider (no OpenID Connect) that requires PKCE S256 and accepts
 // access tokens only in the Authorization header.
 package bananawiki
@@ -28,7 +28,7 @@ const (
 
 const maxProfileSize = 1 << 20
 
-// Provider is the goth provider for BananaWiki Hosting.
+// Provider is the goth provider for E-PEEL.
 type Provider struct {
 	ClientKey    string
 	Secret       string

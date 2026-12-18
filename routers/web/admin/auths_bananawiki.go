@@ -13,10 +13,10 @@ import (
 )
 
 // The portal compares redirect URIs exactly, and the source name is a path segment of
-// the callback: a name that needs escaping ("BananaWiki Auth") gives a URI nobody registers.
+// the callback: a name that needs escaping ("E-PEEL Auth") gives a URI nobody registers.
 var bananaWikiSourceName = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 
-// checkBananaWikiSourceName renders the form again with an error when a BananaWiki Hosting
+// checkBananaWikiSourceName renders the form again with an error when an E-PEEL
 // source has a name that does not fit a redirect URI as it is. It reports whether it did.
 func checkBananaWikiSourceName(ctx *context.Context, config *oauth2.Source, form forms.AuthenticationForm, tpl templates.TplName) bool {
 	if config.Provider != "bananawiki" || bananaWikiSourceName.MatchString(form.Name) {

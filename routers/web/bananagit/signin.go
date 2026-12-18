@@ -14,7 +14,7 @@ import (
 	"gitea.dev/services/context"
 )
 
-// SignIn is what the sign-in related templates use for BananaWiki Hosting wording (link account page, Settings →
+// SignIn is what the sign-in related templates use for E-PEEL wording (link account page, Settings →
 // Security → Linked accounts) and the acting banner; it is worked out only when a template asks.
 type SignIn struct {
 	ctx *context.Context
@@ -37,7 +37,7 @@ func (s *SignIn) HostingOnly() bool {
 	return setting.BananaGit.SignInMode == setting.SignInModeHosting
 }
 
-// PendingHosting is the account of the link account page when it comes from BananaWiki Hosting, else nil.
+// PendingHosting is the account of the link account page when it comes from E-PEEL, else nil.
 func (s *SignIn) PendingHosting() *PendingLink {
 	data, ok := s.ctx.Session.Get("linkAccountData").(auth.LinkAccountData)
 	if !ok {
@@ -54,7 +54,7 @@ func (s *SignIn) PendingHosting() *PendingLink {
 	return &PendingLink{Username: name, Email: data.GothUser.Email}
 }
 
-// IsHosting reports whether an authentication source is BananaWiki Hosting.
+// IsHosting reports whether an authentication source is E-PEEL.
 func (s *SignIn) IsHosting(source *auth_model.Source) bool {
 	return bananagit_service.IsHostingSource(source)
 }

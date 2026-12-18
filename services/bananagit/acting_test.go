@@ -114,7 +114,7 @@ func TestSkipsLocal2FA(t *testing.T) {
 	other := &auth_model.Source{Type: auth_model.OAuth2, Cfg: &oauth2.Source{Provider: "gitea"}}
 	setting.BananaGit.HostingSkipsLocal2FA = true
 	assert.True(t, SkipsLocal2FA(hosting))
-	assert.False(t, SkipsLocal2FA(other), "only BananaWiki Hosting sign-ins")
+	assert.False(t, SkipsLocal2FA(other), "only E-PEEL sign-ins")
 	assert.False(t, SkipsLocal2FA(&auth_model.Source{Type: auth_model.PAM}), "never password sign-ins")
 	assert.False(t, SkipsLocal2FA(nil))
 	setting.BananaGit.HostingSkipsLocal2FA = false

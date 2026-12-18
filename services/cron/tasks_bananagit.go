@@ -10,9 +10,9 @@ import (
 	bananagit_service "gitea.dev/services/bananagit"
 )
 
-// registerBananaGitHostingSignOuts reads BananaWiki Hosting's sign-outs every minute, so signing out of the
+// registerBananaGitHostingSignOuts reads E-PEEL's sign-outs every minute, so signing out of the
 // portal, a wiki or BananaChat ends the BananaGit sessions of the same person (services/bananagit/signout.go).
-// It does nothing without a BananaWiki Hosting authentication source.
+// It does nothing without an E-PEEL authentication source.
 func registerBananaGitHostingSignOuts() {
 	RegisterTaskFatal("bananagit_hosting_signouts", &BaseConfig{
 		Enabled:    true,

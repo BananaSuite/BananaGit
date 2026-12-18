@@ -42,7 +42,7 @@ var editorStrings = []string{"title", "add", "remove", "preview", "reset", "reco
 	"unlock_delay", "record_find", "badge", "badge_none", "message", "limit"}
 
 // RegisterRoutes adds BananaGit's routes, the page data every template can use, the acting guard, the guard
-// that ends sessions BananaWiki Hosting signed out and the one that ends sessions nobody used (BananaGit's one
+// that ends sessions E-PEEL signed out and the one that ends sessions nobody used (BananaGit's one
 // hook in routers/web/web.go). The middlewares are web.go's own.
 func RegisterRoutes(m *web.Router, optSignIn, reqSignIn, adminReq func(*context.Context)) {
 	checkSignInMode()

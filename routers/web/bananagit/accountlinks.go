@@ -213,7 +213,7 @@ func AccountLinksApply(ctx *context.Context) {
 	ctx.Redirect(setting.AppSubURL + accountLinksPath)
 }
 
-// AccountLinksUnlink removes one user's BananaWiki Hosting link.
+// AccountLinksUnlink removes one user's E-PEEL link.
 func AccountLinksUnlink(ctx *context.Context) {
 	if !requireAdmin(ctx) {
 		return

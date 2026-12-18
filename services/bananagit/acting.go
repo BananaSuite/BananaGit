@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // Package bananagit is BananaGit's sign-in batch (SIGNIN-SPEC) on top of Gitea: sign-ins of hosting
-// administrators acting as an account, BananaWiki Hosting sign-ins skipping the local two-step check, and the
+// administrators acting as an account, E-PEEL sign-ins skipping the local two-step check, and the
 // Account links tool.
 package bananagit
 
@@ -27,12 +27,12 @@ import (
 	"github.com/markbates/goth/gothic"
 )
 
-// HostingProviderName is the OAuth2 provider of BananaWiki Hosting (providers_custom.go).
+// HostingProviderName is the OAuth2 provider of E-PEEL (providers_custom.go).
 const HostingProviderName = "bananawiki"
 
 const tplActingRefused templates.TplName = "bananagit/acting_refused"
 
-// IsHostingSource reports whether an authentication source signs in with BananaWiki Hosting.
+// IsHostingSource reports whether an authentication source signs in with E-PEEL.
 func IsHostingSource(source *auth_model.Source) bool {
 	if source == nil {
 		return false
@@ -42,7 +42,7 @@ func IsHostingSource(source *auth_model.Source) bool {
 }
 
 // SkipsLocal2FA reports whether a sign-in through this source skips BananaGit's own two-step check (SIGNIN-SPEC
-// C2): BananaWiki Hosting sources, unless [bananagit] HOSTING_SKIPS_LOCAL_2FA = false. Password sign-ins never do.
+// C2): E-PEEL sources, unless [bananagit] HOSTING_SKIPS_LOCAL_2FA = false. Password sign-ins never do.
 func SkipsLocal2FA(source *auth_model.Source) bool {
 	return setting.BananaGit.HostingSkipsLocal2FA && IsHostingSource(source)
 }
@@ -65,7 +65,7 @@ func CheckActingSignIn(ctx *context.Context, source *auth_model.Source, u *user_
 	}
 	act, err := bananawiki.ActingFromRawData(gothUser.RawData)
 	if err != nil {
-		log.Warn("BananaGit: refused a BananaWiki Hosting sign-in as %s from %s: %v", u.Name, ctx.RemoteAddr(), err)
+		log.Warn("BananaGit: refused an E-PEEL sign-in as %s from %s: %v", u.Name, ctx.RemoteAddr(), err)
 		refuseSignIn(ctx, "invalid")
 		return nil
 	}
@@ -148,7 +148,7 @@ func RefuseLinkWhileActing(ctx *context.Context, source *auth_model.Source, goth
 	}
 	switch {
 	case err != nil:
-		log.Warn("BananaGit: refused a BananaWiki Hosting sign-in from %s: %v", ctx.RemoteAddr(), err)
+		log.Warn("BananaGit: refused an E-PEEL sign-in from %s: %v", ctx.RemoteAddr(), err)
 		refuseSignIn(ctx, "invalid")
 	case act != nil:
 		log.Warn("BananaGit: refused the sign-in of hosting administrator %s (%s) acting as unknown account %q from %s: no linking or new accounts while acting", act.AdminName, act.AdminSub, gothUser.UserID, ctx.RemoteAddr())

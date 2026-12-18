@@ -38,7 +38,7 @@ var (
 	errNotIndividual = errors.New("not an individual user")
 )
 
-// HostingSource is the BananaWiki Hosting authentication source the tool works on: the active one with the
+// HostingSource is the E-PEEL authentication source the tool works on: the active one with the
 // lowest id, or nil.
 func HostingSource(ctx context.Context) (*auth_model.Source, error) {
 	sources, err := db.Find[auth_model.Source](ctx, auth_model.FindSourcesOptions{
@@ -62,7 +62,7 @@ func LookupAvailable() bool {
 	return setting.BananaGit.PortalLookupToken != ""
 }
 
-// PortalURL is the portal of a BananaWiki Hosting source, from its token URL.
+// PortalURL is the portal of an E-PEEL source, from its token URL.
 func PortalURL(source *auth_model.Source) (string, error) {
 	tokenURL := bananawiki.TokenURL
 	if cfg, ok := source.Cfg.(*oauth2.Source); ok && cfg.CustomURLMapping != nil && cfg.CustomURLMapping.TokenURL != "" {
@@ -335,7 +335,7 @@ func linkOne(ctx context.Context, source *auth_model.Source, row bananagit_modul
 	})
 }
 
-// Unlink removes the BananaWiki Hosting link of a user.
+// Unlink removes the E-PEEL link of a user.
 func Unlink(ctx context.Context, doer *user_model.User, source *auth_model.Source, userID int64) (*user_model.User, error) {
 	u, err := user_model.GetUserByID(ctx, userID)
 	if err != nil {
@@ -435,7 +435,7 @@ func ListUsers(ctx context.Context, source *auth_model.Source, opts ListOptions)
 	return out, total, nil
 }
 
-// UnlinkedCounts counts active users that cannot sign in with BananaWiki Hosting yet, and the administrators
+// UnlinkedCounts counts active users that cannot sign in with E-PEEL yet, and the administrators
 // among them: what SIGNIN_MODE = hosting would lock out of the web.
 func UnlinkedCounts(ctx context.Context, source *auth_model.Source) (users, admins int64, err error) {
 	cond := builder.Eq{"`type`": user_model.UserTypeIndividual, "is_active": true, "prohibit_login": false}.And(notLinkedCond(source.ID))

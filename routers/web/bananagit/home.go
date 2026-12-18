@@ -14,9 +14,9 @@ import (
 	"gitea.dev/services/context"
 )
 
-const hostingProviderName = "bananawiki" // the goth provider name of BananaWiki Hosting (providers_custom.go)
+const hostingProviderName = "bananawiki" // the goth provider name of E-PEEL (providers_custom.go)
 
-// hostingProvider returns the first active OAuth2 source that uses the BananaWiki Hosting provider, or nil.
+// hostingProvider returns the first active OAuth2 source that uses the E-PEEL provider, or nil.
 func hostingProvider(ctx stdctx.Context) oauth2.Provider {
 	providers, err := oauth2.GetOAuth2Providers(ctx, optional.Some(true))
 	if err != nil {
@@ -38,7 +38,7 @@ func checkSignInMode() {
 		return
 	}
 	if hostingProvider(graceful.GetManager().ShutdownContext()) == nil {
-		setting.LogStartupProblem(1, log.WARN, "[bananagit] SIGNIN_MODE = hosting, but there is no active BananaWiki Hosting authentication source: nobody can sign in on the web. Add one (Site Administration, Authentication Sources) or set SIGNIN_MODE = both")
+		setting.LogStartupProblem(1, log.WARN, "[bananagit] SIGNIN_MODE = hosting, but there is no active E-PEEL authentication source: nobody can sign in on the web. Add one (Site Administration, Authentication Sources) or set SIGNIN_MODE = both")
 	}
 }
 
@@ -54,7 +54,7 @@ func (h *Home) Description() string {
 	return setting.UI.Meta.Description
 }
 
-// HostingProvider is the BananaWiki Hosting sign-in source, nil when there is none.
+// HostingProvider is the E-PEEL sign-in source, nil when there is none.
 func (h *Home) HostingProvider() oauth2.Provider {
 	if !h.looked {
 		h.looked = true
