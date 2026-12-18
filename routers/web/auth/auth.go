@@ -31,6 +31,7 @@ import (
 	"gitea.dev/services/audit"
 	auth_service "gitea.dev/services/auth"
 	"gitea.dev/services/auth/source/oauth2"
+	bananagit_service "gitea.dev/services/bananagit"
 	"gitea.dev/services/context"
 	"gitea.dev/services/externalaccount"
 	"gitea.dev/services/forms"
@@ -483,6 +484,7 @@ func SignOut(ctx *context.Context) {
 		return
 	}
 
+	bananagit_service.SignOutEverywhere(ctx, ctx.Doer) // BananaGit: one sign-out for the whole suite
 	// prepare the sign-out URL before destroying the session
 	redirectTo := buildSignOutRedirectURL(ctx)
 	HandleSignOut(ctx)

@@ -6,7 +6,8 @@ package setting
 // BananaGit: the [bananagit] section. SIGNIN_MODE = hosting makes the BananaWiki Hosting OAuth2 source the only
 // way to sign in on the web; WIKI_URL and CHAT_URL are links to the other BananaSuite apps on the home page;
 // ALLOW_ACTING_ADMINS, HOSTING_SKIPS_LOCAL_2FA and PORTAL_LOOKUP_TOKEN belong to the sign-in batch
-// (bananagit/docs/bananawiki-hosting-login.md).
+// (bananagit/docs/bananawiki-hosting-login.md); IDLE_SIGN_OUT_MINUTES ends web sessions without "Remember this
+// device" after that many minutes without activity (0: never).
 
 import (
 	"net/url"
@@ -28,10 +29,12 @@ var BananaGit = struct {
 	AllowActingAdmins    bool   // accept sign-ins of hosting administrators acting as an account ("act" in userinfo)
 	HostingSkipsLocal2FA bool   // sign-ins through the BananaWiki Hosting source skip BananaGit's own two-step check
 	PortalLookupToken    string // portal API token (scope accounts:lookup) for the Account links tool; empty: manual sub only
+	IdleSignOutMinutes   int    // a web session without "Remember this device" ends after this many idle minutes; 0: never
 }{
 	SignInMode:           SignInModeBoth,
 	AllowActingAdmins:    true,
 	HostingSkipsLocal2FA: true,
+	IdleSignOutMinutes:   10,
 }
 
 // loadBananaGitFrom runs at the end of loadServiceFrom, so that SIGNIN_MODE overrides [service] and [openid].
@@ -48,6 +51,7 @@ func loadBananaGitFrom(rootCfg ConfigProvider) {
 	BananaGit.AllowActingAdmins = sec.Key("ALLOW_ACTING_ADMINS").MustBool(true)
 	BananaGit.HostingSkipsLocal2FA = sec.Key("HOSTING_SKIPS_LOCAL_2FA").MustBool(true)
 	BananaGit.PortalLookupToken = strings.TrimSpace(loadSecret(sec, "PORTAL_LOOKUP_TOKEN_URI", "PORTAL_LOOKUP_TOKEN"))
+	BananaGit.IdleSignOutMinutes = min(max(sec.Key("IDLE_SIGN_OUT_MINUTES").MustInt(10), 0), 1440)
 
 	if mode != SignInModeHosting {
 		return

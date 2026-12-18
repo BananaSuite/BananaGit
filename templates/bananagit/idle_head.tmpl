@@ -1,0 +1,5 @@
+{{/* BananaGit: signing out after inactivity ([bananagit] IDLE_SIGN_OUT_MINUTES), included from base/head. Nothing for a session remembered on this device. */}}
+{{with .BananaGitIdle}}{{if .Seconds}}
+	<script type="application/json" id="bananagit-idle">{{.JSON}}</script>
+	<script src="{{AssetUrlPrefix}}/bananagit/idle.js?v={{AppVer}}" defer nonce="{{ctx.CspScriptNonce}}"></script>
+{{end}}{{end}}

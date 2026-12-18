@@ -41,11 +41,14 @@ var editorStrings = []string{"title", "add", "remove", "preview", "reset", "reco
 	"emoji_pick", "count", "speed_min", "speed_max", "delay", "unlock", "unlock_page", "unlock_toast", "unlock_none",
 	"unlock_delay", "record_find", "badge", "badge_none", "message", "limit"}
 
-// RegisterRoutes adds BananaGit's routes, the page data every template can use and the acting guard (BananaGit's
-// one hook in routers/web/web.go). The middlewares are web.go's own.
+// RegisterRoutes adds BananaGit's routes, the page data every template can use, the acting guard, the guard
+// that ends sessions BananaWiki Hosting signed out and the one that ends sessions nobody used (BananaGit's one
+// hook in routers/web/web.go). The middlewares are web.go's own.
 func RegisterRoutes(m *web.Router, optSignIn, reqSignIn, adminReq func(*context.Context)) {
 	checkSignInMode()
-	m.AfterRouting(pageData, bananagit_service.ActingGuard)
+	m.AfterRouting(pageData, bananagit_service.ActingGuard, bananagit_service.SignOutGuard, bananagit_service.IdleGuard)
+	m.Post(bananagit_service.ActivityPath, reqSignIn, bananagit_service.Activity)
+	m.Get(bananagit_service.IdlePath, optSignIn, bananagit_service.IdlePage)
 	m.Get(eggsPagePath, optSignIn, EggsPage)
 	m.Post(eggsPagePath+"/{id}/found", reqSignIn, EggFound)
 	m.Post(eggsAdminPath, adminReq, AdminSave)
@@ -56,6 +59,7 @@ func pageData(ctx *context.Context) {
 	ctx.Data["BananaGitEggs"] = &Eggs{ctx: ctx}
 	ctx.Data["BananaGitHome"] = &Home{ctx: ctx}
 	ctx.Data["BananaGitSignIn"] = &SignIn{ctx: ctx}
+	ctx.Data["BananaGitIdle"] = &Idle{ctx: ctx}
 }
 
 // Eggs is what templates use (base/head through bananagit/eggs_head, the admin settings section); everything

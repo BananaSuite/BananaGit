@@ -1,6 +1,8 @@
 <div class="ui container fluid">
 	{{if or (not .LinkAccountMode) (and .LinkAccountMode .LinkAccountModeSignIn)}}
 	{{template "base/alert" .}}
+	{{/* BananaGit: why the page asks, once nothing else is shown: a sign-out after inactivity (?idle=1) */}}
+	{{if and .BananaGitIdle (not (or .Flash.ErrorMsg .Flash.WarningMsg .Flash.InfoMsg .Flash.SuccessMsg))}}{{with .BananaGitIdle.Notice}}<div class="ui info message flash-message"><p>{{.}}</p></div>{{end}}{{end}}
 	{{end}}
 	<h4 class="ui top attached header center">
 		{{if .LinkAccountMode}}
@@ -31,6 +33,8 @@
 					<label>{{ctx.Locale.Tr "auth.remember_me"}}</label>
 					<input name="remember" type="checkbox" tabindex="5">
 				</div>
+				{{/* BananaGit: what leaving it unticked means ([bananagit] IDLE_SIGN_OUT_MINUTES) */}}
+				{{with .BananaGitIdle}}{{if .Minutes}}<p class="help">{{ctx.Locale.Tr "bananagit.idle.remember_hint"}}</p>{{end}}{{end}}
 			</div>
 			{{end}}
 

@@ -92,7 +92,32 @@ jobs:
           TEST: ${{ steps.test.outcome }}
         run: |
           branch="sync/gitea-$TAG"
-          git ls-remote --exit-code origin "refs/heads/$branch" && exit 0
-          git push origin "HEAD:refs/heads/$branch"
-          gh pr create --base main --head "$branch" --title "Update to Gitea $TAG" \
-            --body "Upstream released Gitea $TAG; it applied without conflicts. Build: $BUILD. Tests of our own code: $TEST. Merge, then run bananagit/scripts/release.sh to sign and publish BananaGit $TAG.1."
+          # One pull request per release: when one exists (open, merged, or closed by a maintainer who chose
+          # to skip this release) there is nothing to do. A branch without one, pushed by an earlier run that
+          # could not open it, is pushed again and gets its pull request now: checking for the branch alone
+          # made every later run end early and the release was never proposed.
+          known=$(gh pr list --state all --head "$branch" --json number --jq length)
+          test "$known" = 0 || exit 0
+          git push --force origin "HEAD:refs/heads/$branch"
+          body="Upstream released Gitea $TAG; it applied without conflicts. Build: $BUILD. Tests of our own code: $TEST. Merge, then run bananagit/scripts/release.sh to sign and publish BananaGit $TAG.1."
+          if gh pr create --base main --head "$branch" --title "Update to Gitea $TAG" --body "$body"; then
+            exit 0
+          fi
+          # Usually the repository (or its organization) does not let workflows open pull requests:
+          # Settings > Actions > General > Workflow permissions > "Allow GitHub Actions to create and approve
+          # pull requests". Leave an issue with the link that opens it by hand, once, and fail the run.
+          compare="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$branch?expand=1"
+          title="Gitea $TAG is ready on $branch"
+          open=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq length)
+          if [ "$open" = 0 ]; then
+            {
+              echo "Upstream released Gitea $TAG and it applied without conflicts (build: $BUILD, tests of our own code: $TEST),"
+              echo "but this workflow could not open the pull request. Open it from $compare"
+              echo
+              echo "To let the workflow open them itself, turn on *Allow GitHub Actions to create and approve pull requests*"
+              echo "under Settings > Actions > General > Workflow permissions (and in the organization's settings if it is off there)."
+            } > "$RUNNER_TEMP/body.md"
+            gh issue create --title "$title" --body-file "$RUNNER_TEMP/body.md"
+          fi
+          echo "::error::Could not open the pull request for $branch. Open it from $compare and allow GitHub Actions to create pull requests."
+          exit 1

@@ -238,6 +238,7 @@ func registerRebuildIssueIndexer() {
 }
 
 func initExtendedTasks() {
+	registerBananaGitHostingSignOuts() // BananaGit
 	registerDeleteInactiveUsers()
 	registerDeleteRepositoryArchives()
 	registerGarbageCollectRepositories()

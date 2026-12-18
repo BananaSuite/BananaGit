@@ -435,6 +435,7 @@ func handleOAuth2SignIn(ctx *context.Context, authSource *auth.Source, u *user_m
 			ctx.ServerError("updateSession", err)
 			return
 		}
+		bananagit_service.AfterHostingSignIn(ctx, authSource, u, gothUser, acting) // BananaGit: "Keep me signed in", suite sign-out
 
 		if err := resetLocale(ctx, u); err != nil {
 			ctx.ServerError("resetLocale", err)

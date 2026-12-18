@@ -144,6 +144,57 @@ BananaGit then:
 `[bananagit] ALLOW_ACTING_ADMINS = false` refuses these sign-ins altogether
 (sessions already open end at their next request).
 
+### Staying signed in, and one sign-out for the suite
+
+BananaWiki Hosting, its wikis, BananaChat and BananaGit sign in and out
+together when they share the portal:
+
+* **Keep me signed in** is chosen once, on the portal's sign-in page. A
+  BananaWiki Hosting sign-in that asked to stay signed in (the portal's
+  `keep_signed_in` claim) gets BananaGit's own "Remember this device" cookie
+  (`[security] LOGIN_REMEMBER_DAYS`); any other ends with the browser.
+  Password sign-ins keep Gitea's own "Remember this device" box.
+* **Signing out of BananaGit** signs an account linked to BananaWiki Hosting
+  out of everything: BananaGit asks the portal (`POST /oauth/signout`, with the
+  source's client id and secret), which ends the account's portal sessions and
+  tells every wiki and app it signed in to.
+* **Signing out of the portal, a wiki or BananaChat** reaches BananaGit through
+  the portal's list of sign-outs, which the cron task *Apply sign-outs from
+  BananaWiki Hosting* (`bananagit_hosting_signouts`, every minute) reads with
+  the same credentials. The account's sessions that started through BananaWiki
+  Hosting before the sign-out end at their next request, and its "Remember this
+  device" cookies stop working. Sessions started with a BananaGit password are
+  BananaGit's own business and stay, as on the wikis.
+
+A portal from before this feature has no list of sign-outs; the task then does
+nothing. Nothing needs configuring: the authentication source already holds
+everything it uses.
+
+### Signing out after inactivity (shared and public computers)
+
+A web session without "Remember this device" (a password sign-in with the box
+unticked, or a BananaWiki Hosting sign-in without **Keep me signed in**) ends
+after 10 minutes nobody uses it, as on the portal, the wikis and BananaChat:
+
+```ini
+[bananagit]
+IDLE_SIGN_OUT_MINUTES = 10 ; 0: never
+```
+
+* **Activity** is what a person does: opening a page or sending a form
+  themselves (browsers mark those navigations `Sec-Fetch-User: ?1`), and
+  typing, clicking or scrolling, which `bananagit/idle.js` reports at most once
+  a minute (`POST /-/bananagit/activity`). Requests pages make by themselves
+  (notifications, stopwatches) leave the clock running. A browser that sends no
+  `Sec-Fetch-*` headers counts every request.
+* **When the time is up** an open page goes to `/-/bananagit/idle`, which ends
+  the session and shows the sign-in page, so nothing stays on the screen; a
+  session another tab kept in use goes back. A request that comes later finds
+  the session ended and leads to the sign-in page too.
+* Sessions remembered on the device, Git over HTTP and API tokens are not
+  affected. The sign-in page says under "Remember this device" what leaving it
+  unticked means.
+
 ## 3. Optional: BananaWiki Hosting as the only way in
 
 ### SIGNIN_MODE = hosting
