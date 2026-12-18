@@ -7,7 +7,9 @@ import (
 	"net/http"
 
 	auth_model "gitea.dev/models/auth"
+	packages_model "gitea.dev/models/packages"
 	"gitea.dev/models/perm"
+	user_model "gitea.dev/models/user"
 	"gitea.dev/modules/log"
 	npm_module "gitea.dev/modules/packages/npm"
 	"gitea.dev/modules/setting"
@@ -92,6 +94,12 @@ func reqPackageAccess(accessMode perm.AccessMode) func(ctx *context.Context) {
 	}
 }
 
+func rejectPublicOnly(ctx *context.Context) {
+	if context.TokenIsPublicOnly(ctx) {
+		ctx.HTTPError(http.StatusForbidden, "reqToken", "token scope is limited to public packages")
+	}
+}
+
 type verifyAuthOptions struct {
 	afterAuthCallback func(ctx *context.Context, err error)
 }
@@ -105,6 +113,10 @@ func verifyAuth(r *web.Router, authMethods []auth.Method, opts verifyAuthOptions
 	r.AfterRouting(func(ctx *context.Context) {
 		var err error
 		ctx.Doer, err = authGroup.Verify(ctx.Req, ctx.Resp, ctx, ctx.Session)
+		if ctx.Doer != nil && !ctx.Doer.IsGhost() && (!ctx.Doer.IsActive || ctx.Doer.ProhibitLogin) {
+			err = user_model.ErrUserProhibitLogin{UID: ctx.Doer.ID, Name: ctx.Doer.Name}
+			ctx.Doer = nil
+		}
 		ctx.IsSigned = ctx.Doer != nil
 		if opts.afterAuthCallback != nil {
 			opts.afterAuthCallback(ctx, err)
@@ -129,6 +141,22 @@ func CommonRoutes() *web.Router {
 		&Auth{},
 		&chef.Auth{},
 	}, verifyAuthOptions{})
+
+	// See https://docs.gitlab.com/ci/jobs/fine_grained_permissions/#terraform-state-endpoints
+	// For endpoint and permission reference
+	r.Group("/{username}/terraform/state/{name}", func() {
+		r.Get("", terraform.GetTerraformState)
+		r.Get("/versions/{serial}", terraform.GetTerraformStateBySerial)
+		r.Group("", func() {
+			r.Post("", terraform.UploadState)
+			r.Delete("", terraform.DeleteState)
+			r.Delete("/versions/{serial}", terraform.DeleteStateBySerial)
+		}, reqPackageAccess(perm.AccessModeWrite))
+		r.Group("/lock", func() {
+			r.Post("", terraform.LockState)
+			r.Delete("", terraform.UnlockState)
+		}, reqPackageAccess(perm.AccessModeWrite))
+	}, context.UserAssignmentWeb(), context.PackageAssignmentForType(packages_model.TypeTerraformState), rejectPublicOnly, reqPackageAccess(perm.AccessModeRead))
 
 	r.Group("/{username}", func() {
 		r.Group("/alpine", func() {
@@ -499,21 +527,6 @@ func CommonRoutes() *web.Router {
 				r.Get("/identifiers", swift.CheckAcceptMediaType(swift.AcceptJSON), swift.LookupPackageIdentifiers)
 			}, reqPackageAccess(perm.AccessModeRead))
 		})
-		// See https://docs.gitlab.com/ci/jobs/fine_grained_permissions/#terraform-state-endpoints
-		// For endpoint and permission reference
-		r.Group("/terraform/state/{name}", func() {
-			r.Get("", terraform.GetTerraformState)
-			r.Get("/versions/{serial}", terraform.GetTerraformStateBySerial)
-			r.Group("", func() {
-				r.Post("", terraform.UploadState)
-				r.Delete("", terraform.DeleteState)
-				r.Delete("/versions/{serial}", terraform.DeleteStateBySerial)
-			}, reqPackageAccess(perm.AccessModeWrite))
-			r.Group("/lock", func() {
-				r.Post("", terraform.LockState)
-				r.Delete("", terraform.UnlockState)
-			}, reqPackageAccess(perm.AccessModeWrite))
-		}, reqPackageAccess(perm.AccessModeRead))
 		r.Group("/vagrant", func() {
 			r.Group("/authenticate", func() {
 				r.Get("", vagrant.CheckAuthenticate)
