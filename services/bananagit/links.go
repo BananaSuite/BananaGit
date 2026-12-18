@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	auth_model "gitea.dev/models/auth"
 	"gitea.dev/models/db"
@@ -317,7 +318,11 @@ func linkOne(ctx context.Context, source *auth_model.Source, row bananagit_modul
 	if !u.IsIndividual() {
 		return errNotIndividual
 	}
-	raw := map[string]any{"sub": row.Sub, "bananagit_linked_by": doer.Name, "bananagit_link_rule": rule}
+	// bananagit_linked_at: a deleted portal account's events reach only the links made before them.
+	raw := map[string]any{
+		"sub": row.Sub, "bananagit_linked_by": doer.Name, "bananagit_link_rule": rule,
+		"bananagit_linked_at": time.Now().Unix(),
+	}
 	if row.Hosting != "" {
 		raw["preferred_username"] = row.Hosting
 	}

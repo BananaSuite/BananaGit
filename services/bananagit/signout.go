@@ -13,6 +13,9 @@ import (
 
 	auth_model "gitea.dev/models/auth"
 	"gitea.dev/models/db"
+	"gitea.dev/models/organization"
+	packages_model "gitea.dev/models/packages"
+	repo_model "gitea.dev/models/repo"
 	system_model "gitea.dev/models/system"
 	user_model "gitea.dev/models/user"
 	bananagit_module "gitea.dev/modules/bananagit"
@@ -25,6 +28,7 @@ import (
 	"gitea.dev/services/auth/source/oauth2"
 	"gitea.dev/services/auth/source/oauth2/bananawiki"
 	"gitea.dev/services/context"
+	user_service "gitea.dev/services/user"
 
 	"github.com/markbates/goth"
 	"xorm.io/builder"
@@ -40,6 +44,13 @@ import (
 //     sign-outs, read every minute by the cron task "bananagit_hosting_signouts": the sessions of the linked
 //     account that started through BananaWiki Hosting before the sign-out end at their next request, and its
 //     "Remember this device" cookies stop working.
+//   - A deleted portal account (reason "deleted") also loses its link: the BananaGit user stays, as an ordinary
+//     user. When the hosting administrator chose to delete the accounts in the wikis and apps too
+//     ("deleted_everywhere"), the user is deleted the way an administrator deletes one without purging: what it
+//     wrote in other people's repositories stays, shown as Ghost. A user who owns repositories or packages or
+//     belongs to an organization, and the last administrator, are kept, unlinked; a system notice says why.
+//     Only a link not made or used after the event is touched (linkNewerThan): a portal restored from an older
+//     backup sends its events again, and they must not reach an account linked since.
 const (
 	// KeyHostingSignedInAt is the session key holding when a BananaWiki Hosting sign-in happened (Unix seconds).
 	KeyHostingSignedInAt = "bananagit_hosting_signed_in_at"
@@ -173,6 +184,93 @@ func signOut(ctx stdctx.Context, source *auth_model.Source, sub string, at time.
 	return true, auth_model.DeleteAuthTokensByUserID(ctx, link.UserID)
 }
 
+// rawUnix reads a Unix time stored in a link's raw data (JSON numbers come back as float64).
+func rawUnix(value any) (int64, bool) {
+	switch v := value.(type) {
+	case float64:
+		return int64(v), true
+	case int64:
+		return v, true
+	case int:
+		return int64(v), true
+	}
+	return 0, false
+}
+
+// linkNewerThan reports whether the link was made or used after at: the portal sign-in behind the latest
+// sign-in through it (auth_time, stored with the profile at each sign-in) or the moment the Account links page
+// made it (bananagit_linked_at). A link with neither is taken to be older.
+func linkNewerThan(link *user_model.ExternalLoginUser, at time.Time) bool {
+	for _, key := range []string{"auth_time", "bananagit_linked_at"} {
+		if unix, ok := rawUnix(link.RawData[key]); ok && unix > at.Unix() {
+			return true
+		}
+	}
+	return false
+}
+
+func deletionNotice(ctx stdctx.Context, format string, args ...any) {
+	log.Info("BananaGit: "+format, args...)
+	if err := system_model.CreateNotice(ctx, system_model.NoticeTask, format, args...); err != nil {
+		log.Error("CreateNotice: %v", err)
+	}
+}
+
+// keptBecause says why a user whose portal account was deleted everywhere is kept, unlinked; "" for an error
+// that is not one of those.
+func keptBecause(err error) string {
+	switch {
+	case repo_model.IsErrUserOwnRepos(err):
+		return "it owns repositories"
+	case organization.IsErrUserHasOrgs(err):
+		return "it belongs to organizations"
+	case packages_model.IsErrUserOwnPackages(err):
+		return "it owns packages"
+	case user_model.IsErrDeleteLastAdminUser(err):
+		return "it is the last administrator"
+	}
+	return ""
+}
+
+// deletedAccount carries out the event of a deleted portal account (bananawiki.ReasonDeleted or
+// ReasonDeletedEverywhere) for the user linked to it: the link goes, and the user too when asked and possible.
+func deletedAccount(ctx stdctx.Context, source *auth_model.Source, event bananawiki.SignOutEvent) error {
+	link, has, err := user_model.GetExternalLogin(ctx, source.ID, event.AccountID)
+	if err != nil || !has {
+		return err
+	}
+	if linkNewerThan(link, event.At) {
+		return nil // linked again, or signed in, since: the event is older than the link
+	}
+	u, err := user_model.GetUserByID(ctx, link.UserID)
+	if user_model.IsErrUserNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := db.GetEngine(ctx).Delete(&user_model.ExternalLoginUser{ExternalID: event.AccountID, LoginSourceID: source.ID}); err != nil {
+		return err
+	}
+	if event.Reason != bananawiki.ReasonDeletedEverywhere {
+		deletionNotice(ctx, "BananaWiki Hosting account %s was deleted: BananaGit user %s stays, unlinked", event.AccountID, u.Name)
+		return nil
+	}
+	err = user_service.DeleteUser(ctx, u, false)
+	if err == nil {
+		deletionNotice(ctx, "BananaWiki Hosting account %s was deleted with its accounts: BananaGit user %s was deleted too", event.AccountID, u.Name)
+		return nil
+	}
+	reason := keptBecause(err)
+	if reason == "" {
+		// Kept rather than retried: one user that cannot be deleted must not hold up everyone's sign-outs.
+		log.Error("BananaGit: deleting user %s for BananaWiki Hosting: %v", u.Name, err)
+		reason = "it could not be deleted (see the log)"
+	}
+	deletionNotice(ctx, "BananaWiki Hosting account %s was deleted with its accounts: BananaGit user %s stays, unlinked, because %s", event.AccountID, u.Name, reason)
+	return nil
+}
+
 // ApplySignOuts reads the portal's sign-outs for the BananaWiki Hosting source and carries them out (the cron
 // task "bananagit_hosting_signouts"). A portal without the list (an older release) is left alone.
 func ApplySignOuts(ctx stdctx.Context) error {
@@ -216,6 +314,11 @@ func ApplySignOuts(ctx stdctx.Context) error {
 			}
 			if done {
 				ended++
+			}
+			if event.Reason == bananawiki.ReasonDeleted || event.Reason == bananawiki.ReasonDeletedEverywhere {
+				if err := deletedAccount(ctx, source, event); err != nil {
+					return err
+				}
 			}
 			cursor = max(cursor, event.ID)
 		}

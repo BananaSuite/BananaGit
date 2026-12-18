@@ -61,7 +61,7 @@ func TestFetchSignOuts(t *testing.T) {
 	})
 	events, latest, more, err := client.Fetch(context.Background(), 0)
 	require.NoError(t, err)
-	assert.Equal(t, []SignOutEvent{{ID: 4, AccountID: "acct-1", At: time.Date(2026, 12, 18, 10, 42, 7, 0, time.UTC)}}, events)
+	assert.Equal(t, []SignOutEvent{{ID: 4, AccountID: "acct-1", At: time.Date(2026, 12, 18, 10, 42, 7, 0, time.UTC), Reason: "signed_out"}}, events)
 	assert.EqualValues(t, 4, latest)
 	assert.False(t, more)
 
@@ -73,4 +73,15 @@ func TestFetchSignOutsFromAnOlderPortal(t *testing.T) {
 	client := signOutPortal(t, func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNotFound) })
 	_, _, _, err := client.Fetch(context.Background(), 0)
 	assert.ErrorIs(t, err, ErrSignOutsUnsupported)
+}
+
+func TestFetchSignOutsOfADeletedAccount(t *testing.T) {
+	client := signOutPortal(t, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"events": [{"id": 1, "account_id": "acct-1", "reason": "deleted_everywhere", "at": "2026-12-18 10:42:07"}, {"id": 2, "account_id": "acct-2", "at": "2026-12-18T10:43:00Z"}], "latest": 2}`))
+	})
+	events, _, _, err := client.Fetch(context.Background(), 0)
+	require.NoError(t, err)
+	require.Len(t, events, 2)
+	assert.Equal(t, ReasonDeletedEverywhere, events[0].Reason)
+	assert.Empty(t, events[1].Reason, "an older portal sends no reason")
 }

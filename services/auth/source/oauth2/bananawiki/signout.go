@@ -37,11 +37,20 @@ func KeepSignedIn(raw map[string]any) bool {
 	return ok && keep
 }
 
+// The reasons of a sign-out that ask for more than ending sessions: the portal account was deleted, and its
+// link goes (ReasonDeleted), or the hosting administrator chose to delete the accounts linked to it too
+// (ReasonDeletedEverywhere). Any other reason, or none (an older portal), only ends sessions.
+const (
+	ReasonDeleted           = "deleted"
+	ReasonDeletedEverywhere = "deleted_everywhere"
+)
+
 // SignOutEvent asks to end the sessions of the account linked to AccountID that started at or before At.
 type SignOutEvent struct {
 	ID        int64
 	AccountID string
 	At        time.Time
+	Reason    string // "" when the portal sent none
 }
 
 // SignOutClient talks to the portal with the OAuth2 client credentials of the authentication source.
@@ -97,6 +106,7 @@ type signOutsAnswer struct {
 		ID        int64  `json:"id"`
 		AccountID string `json:"account_id"`
 		At        string `json:"at"`
+		Reason    string `json:"reason"`
 	} `json:"events"`
 	Latest *int64 `json:"latest"`
 	More   bool   `json:"more"`
@@ -148,7 +158,7 @@ func (c *SignOutClient) Fetch(ctx context.Context, after int64) (events []SignOu
 		if err != nil || e.ID <= after || e.AccountID == "" || len(e.AccountID) > maxAccountID {
 			return nil, -1, false, errors.New("bananawiki: the portal sent an invalid sign-out")
 		}
-		events = append(events, SignOutEvent{ID: e.ID, AccountID: e.AccountID, At: at.UTC()})
+		events = append(events, SignOutEvent{ID: e.ID, AccountID: e.AccountID, At: at.UTC(), Reason: e.Reason})
 	}
 	return events, latest, answer.More, nil
 }

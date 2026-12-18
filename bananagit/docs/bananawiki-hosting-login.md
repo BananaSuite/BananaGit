@@ -165,6 +165,20 @@ together when they share the portal:
   Hosting before the sign-out end at their next request, and its "Remember this
   device" cookies stop working. Sessions started with a BananaGit password are
   BananaGit's own business and stay, as on the wikis.
+* **Deleting the portal account** reaches BananaGit the same way, and the
+  BananaGit user loses its link within a minute (reason `deleted`): it stays as
+  an ordinary user, signing in with its BananaGit password if it has one. When
+  the hosting administrator chose to delete the accounts in the wikis and apps
+  too (reason `deleted_everywhere`), the user is deleted the way the site
+  administration deletes one without purging: what it wrote in other people's
+  repositories (issues, comments, pull requests) stays, shown as *Ghost*. A
+  user who owns repositories or packages or belongs to an organization, and
+  the last administrator, are never deleted this way: they stay, unlinked, and
+  a system notice (*Site administration → System notices*) says why, so an
+  administrator can move the repositories and delete the user by hand. Only a
+  link not made or used after the deletion is touched, so an account linked
+  again since (a portal restored from an older backup sends its events again)
+  stays as it is.
 
 A portal from before this feature has no list of sign-outs; the task then does
 nothing. Nothing needs configuring: the authentication source already holds
