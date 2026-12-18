@@ -382,7 +382,7 @@ type TestPullRequestOptions struct {
 	RepoID      int64
 	Doer        *user_model.User
 	Branch      string
-	IsSync      bool // True means it's a pull request synchronization, false means it's triggered for pull request merging or updating
+	IsSync      bool // true: synchronize the pull requests from the pushed branch; false: only re-check the ones targeting the branch
 	IsForcePush bool
 	OldCommitID string
 	NewCommitID string
@@ -400,13 +400,19 @@ func AddTestPullRequestTask(opts TestPullRequestOptions) {
 			log.Error("GetRepositoryByID: %v", err)
 			return
 		}
-		// GetUnmergedPullRequestsByHeadInfo() only return open and unmerged PR.
-		headBranchPRs, err := issues_model.GetUnmergedPullRequestsByHeadInfo(ctx, opts.RepoID, opts.Branch)
-		if err != nil {
-			log.Error("Find pull requests [head_repo_id: %d, head_branch: %s]: %v", opts.RepoID, opts.Branch, err)
-			return
+		// left to the sync task of the push: a conflict check without the sync could make them mergeable too early
+		var headBranchPRs issues_model.PullRequestList
+		if opts.IsSync {
+			// GetUnmergedPullRequestsByHeadInfo() only return open and unmerged PR.
+			headBranchPRs, err = issues_model.GetUnmergedPullRequestsByHeadInfo(ctx, opts.RepoID, opts.Branch)
+			if err != nil {
+				log.Error("Find pull requests [head_repo_id: %d, head_branch: %s]: %v", opts.RepoID, opts.Branch, err)
+				return
+			}
 		}
 
+		releasePRLocks := make([]globallock.ReleaseFunc, 0, len(headBranchPRs))
+		checkingPRIDs := make([]int64, 0, len(headBranchPRs))
 		for _, pr := range headBranchPRs {
 			log.Trace("Updating PR[%d]: composing new test task", pr.ID)
 			pr.HeadRepo = repo // avoid loading again
@@ -427,9 +433,18 @@ func AddTestPullRequestTask(opts TestPullRequestOptions) {
 			} else if commentCreated {
 				notify_service.PullRequestPushCommits(ctx, opts.Doer, pr, comment)
 			}
-			// The caller can be in a goroutine or a "push queue", "conflict check" can be time-consuming,
-			// and the concurrency should be limited, so the conflict check will be done in another queue
-			StartPullRequestCheckImmediately(ctx, pr)
+
+			// held until the pull request is synchronized: the conflict check takes this lock, so the pull request
+			// can't become mergeable before stale approvals are dismissed and the status checks of the new head are created
+			release, err := globallock.Lock(ctx, getPullWorkingLockKey(pr.ID))
+			if err != nil {
+				log.Error("Lock %-v: %v", pr, err) // still checked after the sync, or its conflict status would stay stale
+			} else {
+				releasePRLocks = append(releasePRLocks, release)
+			}
+			if markPullRequestStatusAsChecking(ctx, pr) {
+				checkingPRIDs = append(checkingPRIDs, pr.ID)
+			}
 		}
 
 		if opts.IsSync {
@@ -446,6 +461,7 @@ func AddTestPullRequestTask(opts TestPullRequestOptions) {
 						changed, newMergeBase, err := checkIfPRContentChanged(ctx, pr, opts.OldCommitID, opts.NewCommitID)
 						if err != nil {
 							log.Error("checkIfPRContentChanged: %v", err)
+							changed = true // approvals must not outlive content that couldn't be compared
 						}
 						if newMergeBase != "" && pr.MergeBase != newMergeBase {
 							pr.MergeBase = newMergeBase
@@ -493,6 +509,15 @@ func AddTestPullRequestTask(opts TestPullRequestOptions) {
 			}
 		}
 
+		for _, release := range releasePRLocks {
+			release()
+		}
+		// The caller can be in a goroutine or a "push queue", "conflict check" can be time-consuming,
+		// and the concurrency should be limited, so the conflict check will be done in another queue
+		for _, prID := range checkingPRIDs {
+			AddPullRequestToCheckQueue(prID)
+		}
+
 		log.Trace("AddTestPullRequestTask [base_repo_id: %d, base_branch: %s]: finding pull requests", opts.RepoID, opts.Branch)
 		// The base repositories of baseBranchPRs are the same one (opts.RepoID)
 		baseBranchPRs, err := issues_model.GetUnmergedPullRequestsByBaseInfo(ctx, opts.RepoID, opts.Branch)
@@ -531,28 +556,59 @@ func checkIfPRContentChanged(ctx context.Context, pr *issues_model.PullRequest, 
 		return false, "", fmt.Errorf("GetMergeBase: %w", err)
 	}
 
-	cmd := gitcmd.NewCommand("diff", "--name-only", "-z").AddDynamicArguments(newCommitID, oldCommitID, mergeBase)
+	hasChanged, err = checkIfHeadContentChanged(ctx, prCtx.tmpRepo, tmpRepoBaseBranch, oldCommitID, newCommitID)
+	return hasChanged, mergeBase, err
+}
 
-	stdoutReader, stdoutReaderClose := cmd.MakeStdoutPipe()
-	defer stdoutReaderClose()
-	if err := cmd.WithRepo(prCtx.tmpRepo).
-		WithPipelineFunc(func(ctx gitcmd.Context) error {
-			return util.IsEmptyReader(stdoutReader)
-		}).
-		RunWithStderr(ctx); err != nil {
-		if errors.Is(err, util.ErrNotEmpty) {
-			return true, mergeBase, nil
+// checkIfHeadContentChanged reports whether a push changed what the head applies to the base branch, undecidable cases count as changed
+func checkIfHeadContentChanged(ctx context.Context, repo git.RepositoryFacade, baseRef, oldCommitID, newCommitID string) (bool, error) {
+	commitIDs := [2]string{oldCommitID, newCommitID}
+	var mergeBases [2]string
+	for i, commitID := range commitIDs {
+		stdout, _, err := gitcmd.NewCommand("merge-base", "--all").AddDashesAndList(baseRef, commitID).WithRepo(repo).RunStdString(ctx)
+		if err != nil {
+			return false, fmt.Errorf("checkIfHeadContentChanged: %w", err)
 		}
-
-		log.Error("Unable to run diff on %s %s %s in tempRepo for PR[%d]%s/%s...%s/%s: Error: %v",
-			newCommitID, oldCommitID, mergeBase,
-			pr.ID, pr.BaseRepo.FullName(), pr.BaseBranch, pr.HeadRepo.FullName(), pr.HeadBranch,
-			err)
-
-		return false, mergeBase, fmt.Errorf("Unable to run git diff --name-only -z %s %s %s: %w", newCommitID, oldCommitID, mergeBase, err)
+		if mergeBases[i] = strings.TrimSpace(stdout); strings.Contains(mergeBases[i], "\n") {
+			return true, nil
+		}
 	}
 
-	return false, mergeBase, nil
+	treeHash := oldCommitID
+	if mergeBases[0] != mergeBases[1] {
+		if err := gitcmd.NewCommand("merge-base", "--is-ancestor").AddDynamicArguments(mergeBases[0], mergeBases[1]).WithRepo(repo).RunWithStderr(ctx); gitcmd.IsErrorExitCode(err, 1) {
+			return true, nil
+		} else if err != nil {
+			return false, fmt.Errorf("checkIfHeadContentChanged: %w", err)
+		}
+		if !git.DefaultFeatures().SupportGitMergeTree {
+			var diffs [2]string
+			for i, commitID := range commitIDs {
+				stdout, _, err := gitcmd.NewCommand("diff-tree", "-r").AddDynamicArguments(mergeBases[i], commitID).WithRepo(repo).RunStdString(ctx)
+				if err != nil {
+					return false, fmt.Errorf("checkIfHeadContentChanged: %w", err)
+				}
+				diffs[i] = stdout
+			}
+			return diffs[0] != diffs[1], nil
+		}
+		mergedTree, conflict, _, err := git.MergeTree(ctx, repo, mergeBases[1], oldCommitID, mergeBases[0])
+		if err != nil {
+			return false, fmt.Errorf("checkIfHeadContentChanged: %w", err)
+		} else if conflict {
+			return true, nil
+		}
+		treeHash = mergedTree
+	}
+	err := gitcmd.NewCommand("diff-tree", "--quiet").AddDynamicArguments(treeHash, newCommitID).WithRepo(repo).RunWithStderr(ctx)
+	switch {
+	case err == nil:
+		return false, nil
+	case gitcmd.IsErrorExitCode(err, 1):
+		return true, nil
+	default:
+		return false, fmt.Errorf("checkIfHeadContentChanged: %w", err)
+	}
 }
 
 // PushToBaseRepo fetches the head branch commit into the base repository and points the PR head ref at it.
