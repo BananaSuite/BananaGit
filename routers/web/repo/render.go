@@ -4,6 +4,8 @@
 package repo
 
 import (
+	"bytes"
+	"io"
 	"net/http"
 	"path"
 
@@ -11,6 +13,7 @@ import (
 	"gitea.dev/modules/git"
 	"gitea.dev/modules/log"
 	"gitea.dev/modules/markup"
+	"gitea.dev/modules/setting"
 	"gitea.dev/services/context"
 )
 
@@ -32,12 +35,16 @@ func RenderFile(ctx *context.Context) {
 		return
 	}
 
-	blobReader, err := blob.DataAsync(ctx)
+	buf, dataRc, fInfo, err := getFileReader(ctx, ctx.Repo.Repository.ID, blob)
 	if err != nil {
 		ctx.ServerError("DataAsync", err)
 		return
 	}
-	defer blobReader.Close()
+	defer dataRc.Close()
+	if fInfo.blobOrLfsSize >= setting.UI.MaxDisplayFileSize {
+		ctx.PlainText(http.StatusUnprocessableEntity, ctx.Locale.TrString("repo.file_too_large"))
+		return
+	}
 
 	rctx := renderhelper.NewRenderContextRepoFile(ctx, ctx.Repo.Repository, renderhelper.RepoFileOptions{
 		CurrentRefSubURL: ctx.Repo.RefTypeNameSubURL(),
@@ -46,7 +53,7 @@ func RenderFile(ctx *context.Context) {
 		CurrentWebTheme:   ctx.TemplateContext.CurrentWebTheme(),
 		RenderQueryString: ctx.Req.URL.RawQuery,
 	})
-	renderer, rendererInput, err := rctx.DetectMarkupRendererByReader(blobReader)
+	renderer, rendererInput, err := rctx.DetectMarkupRendererByReader(io.MultiReader(bytes.NewReader(buf), dataRc))
 	if err != nil {
 		http.Error(ctx.Resp, "Unable to find renderer", http.StatusBadRequest)
 		return
