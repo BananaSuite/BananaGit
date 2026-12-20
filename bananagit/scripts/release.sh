@@ -2,10 +2,10 @@
 # Build the release binaries of HEAD and create its signed release tag.
 #
 #   bananagit/scripts/release.sh            # next free tag for the Gitea version main is on
-#   bananagit/scripts/release.sh v1.27.3.2  # an explicit tag
+#   bananagit/scripts/release.sh v28.5.0.2  # an explicit tag
 #
-# BananaGit tags are vX.Y.Z.N: Gitea's version plus our own counter (v1.27.3.1,
-# v1.27.3.2, ...), so they never collide with upstream's vX.Y.Z tags.
+# BananaGit tags are vX.Y.Z.N: Gitea's version plus our own counter (v28.5.0.1,
+# v28.5.0.2, ...), so they never collide with upstream's vX.Y.Z tags.
 #
 # The tag message lists the SHA-256 of every binary, so the tag's SSH signature
 # (git config gpg.format ssh, user.signingkey) covers what servers install.

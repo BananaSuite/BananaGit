@@ -1,13 +1,7 @@
-# BananaGit
+# BananaGit: maintainer notes
 
-BananaGit is Officina Tecnologica's fork of [Gitea](https://about.gitea.com), in
-the colours of the other Banana tools and with an updater that works like
-BananaWiki's. Apart from what is listed below it is Gitea, unchanged: the same
-features, database and `app.ini`.
-
-Contributions go to <https://github.com/BananaSuite/BananaGit>;
-`git.officinatecnologica.eu` carries a mirror. Changes that are not about
-BananaGit's name, look or updater belong upstream, in Gitea.
+What this fork changes in Gitea, and how it follows Gitea's releases. To
+install, update or build BananaGit, start at the [main README](../README.md).
 
 ## What differs from Gitea
 
@@ -53,7 +47,7 @@ release does not apply cleanly it opens an issue that names the files to
 resolve by hand instead. A maintainer merges the pull request and runs:
 
 ```sh
-bananagit/scripts/release.sh     # builds the binaries, creates the signed tag v28.4.0.1
+bananagit/scripts/release.sh     # builds the binaries, creates the signed tag v28.6.0.1
 ```
 
 BananaGit tags are `vX.Y.Z.N`: Gitea's version plus our own counter. Servers
@@ -61,7 +55,7 @@ with automatic updates then install it (see [docs/updating.md](docs/updating.md)
 The tag is signed by a maintainer on purpose: a signing key in CI would let
 anyone who takes over the workflow release code that every server installs as
 root. To stop at a release that is not the newest, name it:
-`bananagit/scripts/sync-upstream.sh v28.4.0`.
+`bananagit/scripts/sync-upstream.sh v28.6.0`.
 
 ## Documentation
 
@@ -71,32 +65,3 @@ root. To stop at a release that is not the newest, name it:
 * [docs/migrating-from-forgejo.md](docs/migrating-from-forgejo.md): moving a Forgejo server to BananaGit.
 * [docs/bananawiki-hosting-login.md](docs/bananawiki-hosting-login.md): signing in with BananaWiki Hosting accounts, and making it the only way in.
 * [docs/easter-eggs.md](docs/easter-eggs.md): the easter eggs, where they are stored and how to update the shared files.
-
-## Coming from Gitea or Forgejo
-
-See [docs/migrating-from-gitea.md](docs/migrating-from-gitea.md) and
-[docs/migrating-from-forgejo.md](docs/migrating-from-forgejo.md).
-
-## Building and trying it
-
-```sh
-TAGS="sqlite sqlite_unlock_notify" make build
-./gitea web        # http://localhost:3000
-```
-
-Needs Go and Node.js as Gitea does. `make build` names the binary `gitea`
-(upstream's default); releases are named `bananagit-<version>-<platform>`.
-A local build reports its commit as the version; add
-`GITEA_VERSION=28.4.0` to `make build` for a proper one.
-
-## Licence and names
-
-BananaGit keeps Gitea's **MIT licence** and copyright notices (see `LICENSE`);
-our additions are under the same licence. It is not AGPL like the other Banana
-tools, because the upstream code stays under its own licence.
-
-BananaGit is not Gitea and is not endorsed by the Gitea project or Gitea
-Limited: it has its own name and its own logo (the BananaSuite banana, by Luca
-Zani), and says "Powered by Gitea" where Gitea does. The Gitea logo is no
-longer used as the application's logo; the files of it that remain in the tree
-are upstream's.

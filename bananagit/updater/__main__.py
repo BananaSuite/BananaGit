@@ -75,7 +75,8 @@ def main() -> int:
     commands.add_parser("check", help="Show what update would install, without installing")
     update = commands.add_parser("update", help="Back up, install the latest release, check health, roll back on failure")
     update.add_argument("--automatic", action="store_true", help=argparse.SUPPRESS)
-    update.add_argument("--retry-failed", action="store_true")
+    # Earlier docs said to add --retry-failed to try a failed release again; an update run by hand always does.
+    update.add_argument("--retry-failed", action="store_true", help=argparse.SUPPRESS)
     updates = commands.add_parser("updates", help="Opt into or out of automatic updates")
     updates.add_argument("action", choices=("status", "enable", "disable"))
     updates.add_argument("--interval", type=int, help="Check interval in minutes (5 to 10080)")
@@ -88,7 +89,7 @@ def main() -> int:
         if args.command == "check":
             result = manager.check()
         elif args.command == "update":
-            result = manager.update(automatic=args.automatic, retry_failed=args.retry_failed)
+            result = manager.update(automatic=args.automatic)
         else:
             result = set_updates(manager, args)
     except (UpdateError, subprocess.SubprocessError, OSError) as error:

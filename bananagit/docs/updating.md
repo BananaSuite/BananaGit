@@ -50,7 +50,7 @@ sudo bananagit-update updates disable
 
 `bananagit-update.timer` runs `update --automatic`, which does nothing while
 the service was stopped on purpose and never retries a release that failed
-(run `update --retry-failed` yourself). Enabling them requires signature
+(`sudo bananagit-update update`, run by hand, tries it again). Enabling them requires signature
 checks; `--allow-unsigned` accepts unsigned releases, and then anyone who can
 push tags to the source can run code on the server as root.
 `ALLOWED_SIGNERS` holds the maintainers' lines (`email ssh-ed25519 AAAA…`);
@@ -85,9 +85,9 @@ SQLite and PostgreSQL.
 On a server that runs BananaGit under systemd:
 
 ```sh
-sudo mkdir -p /opt/bananagit/{config,releases/28.4.0.1,backups}
-sudo cp bananagit-28.4.0.1-linux-amd64 /opt/bananagit/releases/28.4.0.1/bananagit
-sudo ln -s releases/28.4.0.1/bananagit /opt/bananagit/current
+sudo mkdir -p /opt/bananagit/{config,releases/28.5.0.1,backups}
+sudo cp bananagit-28.5.0.1-linux-amd64 /opt/bananagit/releases/28.5.0.1/bananagit
+sudo ln -s releases/28.5.0.1/bananagit /opt/bananagit/current
 sudo cp -r bananagit/updater bananagit/bananagit-update /opt/bananagit/
 sudo ln -s /opt/bananagit/bananagit-update /usr/local/bin/bananagit-update
 ```
@@ -96,7 +96,7 @@ Write `/opt/bananagit/config/settings.json` with what differs from the
 defaults and with the installed version, for example:
 
 ```json
-{"version": "28.4.0.1", "user": "git", "app_ini": "/etc/gitea/app.ini"}
+{"version": "28.5.0.1", "user": "git", "app_ini": "/etc/gitea/app.ini"}
 ```
 
 | Key | Default | Meaning |
@@ -123,8 +123,8 @@ release that last failed, and why) and `history.jsonl` (one line per run).
 * **`rolled_back`:** the old release runs again with the database as it was.
   The reason is in the result and in `failed.json`; the service's own log
   (`journalctl -u bananagit`) says why the new release did not start.
-  Automatic updates skip that release until a newer one appears or you run
-  `sudo bananagit-update update --retry-failed`.
+  Automatic updates skip that release until a newer one appears; once the
+  cause is fixed, `sudo bananagit-update update` tries it again.
 * **Rolling back by hand:** stop the service, point `current` at the previous
   binary in `releases/`, restore `backups/before-update-<time>/database.*`
   (copy the SQLite file back, or `pg_restore --clean`), start the service and

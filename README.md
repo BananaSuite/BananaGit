@@ -46,7 +46,7 @@ in this folder (`data/`, `custom/`). For a real server, see [Install](#install).
 | Name | Default `APP_NAME` is "Gitea" | Default is "BananaGit"; the footer says "Powered by Gitea (BananaGit)" |
 | Logo | Gitea's tea cup | The BananaSuite banana (logo, favicon, default avatar) |
 | Updates | Replace the binary yourself | `bananagit-update`: verifies a signed release, backs up, switches, checks health and rolls back on failure; optional automatic updates |
-| Versions | `vX.Y.Z` | `vX.Y.Z.N`: Gitea's version plus our counter, e.g. `v1.27.3.1` |
+| Versions | `vX.Y.Z` | `vX.Y.Z.N`: Gitea's version plus our counter, e.g. `v28.5.0.1` |
 | Release binaries | Many platforms, SQLite included | `linux-amd64` and `linux-arm64`, built without SQLite by default |
 | Forgejo | No supported path | A tested, rehearsable in-place migration |
 | Easter eggs | None | The BananaSuite easter eggs: key sequences an administrator designs (Site Administration → Configuration → Settings), an easter egg page, optional badges |
@@ -91,7 +91,7 @@ Pick the newest version on the [releases page](https://github.com/BananaSuite/Ba
 and set `ARCH` to `amd64` or `arm64`.
 
 ```sh
-VERSION=1.27.3.1
+VERSION=28.5.0.1
 ARCH=amd64
 git clone --depth 1 --branch "v$VERSION" https://github.com/BananaSuite/BananaGit.git
 curl -fLO "https://github.com/BananaSuite/BananaGit/releases/download/v$VERSION/bananagit-$VERSION-linux-$ARCH"
@@ -165,7 +165,7 @@ without anyone writing code.
 
 ```sh
 bananagit/scripts/sync-upstream.sh           # the newest Gitea release
-bananagit/scripts/sync-upstream.sh v28.4.0   # a specific one
+bananagit/scripts/sync-upstream.sh v28.6.0   # a specific one
 bananagit/scripts/diff-upstream.sh           # what still differs from Gitea
 ```
 
@@ -187,7 +187,7 @@ TAGS="sqlite sqlite_unlock_notify" make build
 
 `make build` names the binary `gitea` (upstream's default); releases are named
 `bananagit-<version>-<platform>`. A local build reports its commit as the
-version; add `GITEA_VERSION=1.27.3` to `make build` for a proper one.
+version; add `GITEA_VERSION=28.5.0` to `make build` for a proper one.
 [docs/development.md](docs/development.md) covers the development environment,
 linting and testing.
 
@@ -224,7 +224,8 @@ maintainers of this repository. Problems in Gitea itself go to Gitea: see [SECUR
 ## Licence and names
 
 BananaGit keeps Gitea's **MIT licence** and copyright notices (see [LICENSE](LICENSE));
-our additions are under the same licence.
+our additions are under the same licence. (The other Banana tools are AGPL;
+this one follows its upstream.)
 
 BananaGit is not Gitea and is not endorsed by the Gitea project or Gitea
 Limited. It has its own name and logo (the BananaSuite banana, by Luca Zani)

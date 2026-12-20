@@ -22,7 +22,7 @@ type eggVector struct {
 }
 
 // TestEggVectors runs every "clean" case of the suite's eggs-vectors.json (a byte-identical copy of the
-// shared file); the "legacy" cases are BananaWiki 1.4 imports and do not apply to BananaGit.
+// shared file).
 func TestEggVectors(t *testing.T) {
 	data, err := os.ReadFile("testdata/bananagit-eggs-vectors.json")
 	require.NoError(t, err)

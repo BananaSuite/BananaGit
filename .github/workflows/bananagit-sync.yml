@@ -83,6 +83,7 @@ jobs:
           go test -tags "sqlite sqlite_unlock_notify" \
             ./modules/bananagit/... ./services/bananagit/... ./routers/web/bananagit/... \
             ./services/auth/source/oauth2/bananawiki/... ./routers/web/admin/ ./modules/setting/
+          python3 -m unittest bananagit.updater.test_updater
       - name: Open a pull request
         if: steps.merge.outputs.tag != ''
         env:

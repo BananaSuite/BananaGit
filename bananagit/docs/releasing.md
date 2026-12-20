@@ -33,7 +33,9 @@ anyone who can push tags can make servers skip to an older signed release.
    them (ours are in the few files listed in the README) and commit. Push.
    `bananagit/scripts/diff-upstream.sh` shows what differs from Gitea afterwards.
 2. **Check it.** `TAGS="sqlite sqlite_unlock_notify" make build`, start
-   `./gitea web`, look at the themes and the logo.
+   `./gitea web`, look at the themes and the logo. The tests of our own code
+   are the `go test` line of the `bananagit-sync` workflow and, for the
+   updater, `python3 -m unittest bananagit.updater.test_updater`.
 3. **Build and tag** from a clean, up-to-date `main`:
 
    ```sh
@@ -47,7 +49,7 @@ anyone who can push tags can make servers skip to an older signed release.
 4. **Publish**, tag first:
 
    ```sh
-   git push origin v28.4.0.1
+   git push origin v28.5.0.1
    ```
 
    Then create a release for that tag on GitHub and on the mirror and upload
@@ -57,4 +59,4 @@ anyone who can push tags can make servers skip to an older signed release.
 5. **Verify** on any machine: `bananagit-update check` should name the new tag.
 
 A second release of the same Gitea version (a BananaGit-only fix) gets the
-next counter automatically: `v28.4.0.2`.
+next counter automatically: `v28.5.0.2`.

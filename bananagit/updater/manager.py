@@ -137,7 +137,9 @@ class Manager:
         return {"installed": settings["version"], "latest": tag, "source": url, "skipped_releases": source.skipped,
                 "update": (version_of(tag) or ()) > (version_of("v" + settings["version"]) or ())}
 
-    def update(self, *, automatic: bool = False, retry_failed: bool = False) -> dict:
+    def update(self, *, automatic: bool = False) -> dict:
+        """Install the newest release. An automatic run skips a release that was rolled back; one run by hand
+        tries it again."""
         settings, policy = self.settings(), self.policy()
         if automatic and not policy["enabled"]:
             return {"outcome": "disabled"}
@@ -151,7 +153,7 @@ class Manager:
             # Never downgrade: Gitea's database migrations only go forward.
             return self.event("current", version=installed, latest=tag, skipped_releases=source.skipped)
         failed = _read(self.config / "failed.json", {})
-        if automatic and failed.get("version") == version and not retry_failed:
+        if automatic and failed.get("version") == version:
             return self.event("paused", version=version, reason=f"This release failed before: {failed.get('reason')}")
         kind = self.database(settings).get("db_type", "sqlite3")
         if kind not in ("sqlite3", "postgres"):
@@ -192,8 +194,9 @@ class Manager:
         (self.config / "failed.json").unlink(missing_ok=True)
         _write(self.config / "settings.json", {**settings, "version": version})
         self.prune(int(policy["keep_backups"]), backup)
+        # Keep the new release and the one that ran before it (the way back), whatever settings.json recorded.
         for old in (self.root / "releases").iterdir():
-            if old.name not in {version, installed}:
+            if old.name not in {version, installed, previous.parent.name}:
                 shutil.rmtree(old, ignore_errors=True)
         return self.event("complete", version=version, previous_version=installed, source=url, backup=str(backup),
                           skipped_releases=source.skipped)
