@@ -2,8 +2,8 @@
 
 BananaGit can let people sign in with their BananaWiki Hosting account.
 Signing in this way is called **E-PEEL**, short for Electronic Pass for Entry,
-Enrolment and Login. E-PEEL is the authentication service behind the portal's
-OAuth 2.0 sign-in. Using it is optional: nothing changes until you add the
+Enrolment and Login. E-PEEL is the portal's single sign-on (SSO) service.
+Using it is optional: nothing changes until you add the
 source below. It has no accounts of its own: it works with the accounts,
 passwords, two-step codes and database of BananaWiki Hosting, so people sign
 in with the credentials they use on the portal and BananaGit never sees the
@@ -68,10 +68,17 @@ Authentication Source**:
 | OAuth2 Provider | E-PEEL |
 | Client ID (Key) / Client Secret | from step 1 |
 | Icon URL | optional; without it a book icon is shown |
-| Use Custom URLs Instead of Default URLs | checked, with the defaults `https://hosting.bananawiki.com/oauth/authorize`, `/oauth/token` and `/oauth/userinfo`; change them only for a self-hosted portal |
+| Use Custom URLs Instead of Default URLs | checked, with the defaults `https://hosting.bananawiki.com/sso/authorize`, `/sso/token` and `/sso/userinfo`; change them only for a self-hosted portal |
 | Skip local 2FA | unchecked |
 | Additional Scopes | empty |
 | This Authentication Source is Activated | checked |
+
+A source added before the portal's OAuth was renamed to SSO has `/oauth/…` in
+its URLs. The portal still answers there, so there is nothing to change; you
+can edit the source to `/sso/…` once the portal is updated. A self-hosted
+portal that has not been updated yet has only the `/oauth/…` addresses. The
+"OAuth2" in BananaGit's own forms and in the redirect URI is Gitea's name for
+this kind of source and stays.
 
 The same from the command line (as the service's user, with the service's
 `app.ini`):
@@ -171,7 +178,7 @@ together when they share the portal:
   (`[security] LOGIN_REMEMBER_DAYS`); any other ends with the browser.
   Password sign-ins keep Gitea's own "Remember this device" box.
 * **Signing out of BananaGit** signs an account linked to E-PEEL
-  out of everything: BananaGit asks the portal (`POST /oauth/signout`, with the
+  out of everything: BananaGit asks the portal (`POST /sso/signout`, with the
   source's client id and secret), which ends the account's portal sessions and
   tells every wiki and app it signed in to.
 * **Signing out of the portal, a wiki or BananaChat** reaches BananaGit through

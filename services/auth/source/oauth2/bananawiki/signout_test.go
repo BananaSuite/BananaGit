@@ -38,7 +38,7 @@ func TestSignOutEverywhere(t *testing.T) {
 	var got string
 	client := signOutPortal(t, func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, http.MethodPost, r.Method)
-		assert.Equal(t, SignOutPath, r.URL.Path)
+		assert.Equal(t, "/sso/signout", r.URL.Path)
 		require.NoError(t, r.ParseForm())
 		got = r.PostForm.Get("account_id")
 		_, _ = w.Write([]byte(`{"ok": true}`))
@@ -52,7 +52,7 @@ func TestSignOutEverywhere(t *testing.T) {
 
 func TestFetchSignOuts(t *testing.T) {
 	client := signOutPortal(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, SignOutsPath, r.URL.Path)
+		assert.Equal(t, "/sso/signouts", r.URL.Path)
 		if r.URL.Query().Get("after") == "0" {
 			_, _ = w.Write([]byte(`{"events": [{"id": 4, "account_id": "acct-1", "wiki_user_id": "", "reason": "signed_out", "at": "2026-12-18 10:42:07"}], "latest": 4, "more": false}`))
 			return
@@ -67,6 +67,19 @@ func TestFetchSignOuts(t *testing.T) {
 
 	_, _, _, err = client.Fetch(context.Background(), 3) // an event at or before the cursor is refused
 	assert.Error(t, err)
+}
+
+func TestSignOutsAtTheAddressesFromBeforeTheRename(t *testing.T) {
+	var paths []string
+	client := signOutPortal(t, func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.Method+" "+r.URL.Path)
+		_, _ = w.Write([]byte(`{"ok": true, "events": [], "latest": 0}`))
+	})
+	client.Path = LegacyPath
+	require.NoError(t, client.SignOutEverywhere(context.Background(), "acct-1"))
+	_, _, _, err := client.Fetch(context.Background(), 0)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"POST /oauth/signout", "GET /oauth/signouts"}, paths)
 }
 
 func TestFetchSignOutsFromAnOlderPortal(t *testing.T) {

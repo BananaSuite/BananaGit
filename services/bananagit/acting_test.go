@@ -35,7 +35,7 @@ func actingRaw(expires time.Time) map[string]any {
 func TestActingSignIn(t *testing.T) {
 	require.NoError(t, unittest.PrepareTestDatabase())
 	defer test.MockVariableValue(&setting.BananaGit)()
-	source := addHostingSource(t, "https://portal.example/oauth/token")
+	source := addHostingSource(t, "https://portal.example/sso/token")
 	user2 := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 2})
 	admin := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 1})
 	user24 := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 24}) // has two-step codes

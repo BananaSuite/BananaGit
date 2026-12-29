@@ -62,13 +62,17 @@ func LookupAvailable() bool {
 	return setting.BananaGit.PortalLookupToken != ""
 }
 
+// portalTokenURL is the token URL an E-PEEL source uses.
+func portalTokenURL(source *auth_model.Source) string {
+	if cfg, ok := source.Cfg.(*oauth2.Source); ok && cfg.CustomURLMapping != nil && cfg.CustomURLMapping.TokenURL != "" {
+		return cfg.CustomURLMapping.TokenURL
+	}
+	return bananawiki.TokenURL
+}
+
 // PortalURL is the portal of an E-PEEL source, from its token URL.
 func PortalURL(source *auth_model.Source) (string, error) {
-	tokenURL := bananawiki.TokenURL
-	if cfg, ok := source.Cfg.(*oauth2.Source); ok && cfg.CustomURLMapping != nil && cfg.CustomURLMapping.TokenURL != "" {
-		tokenURL = cfg.CustomURLMapping.TokenURL
-	}
-	return bananawiki.PortalBaseURL(tokenURL)
+	return bananawiki.PortalBaseURL(portalTokenURL(source))
 }
 
 func lookupClient(source *auth_model.Source) (*bananawiki.LookupClient, error) {

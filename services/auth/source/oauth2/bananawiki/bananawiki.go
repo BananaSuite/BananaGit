@@ -1,9 +1,10 @@
 // Copyright 2026 The BananaGit Authors. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-// Package bananawiki implements a goth provider for E-PEEL, a plain
-// OAuth 2.0 provider (no OpenID Connect) that requires PKCE S256 and accepts
-// access tokens only in the Authorization header.
+// Package bananawiki implements a goth provider for E-PEEL, the single
+// sign-on (SSO) service of BananaWiki Hosting: a plain OAuth 2.0 provider (no
+// OpenID Connect) that requires PKCE S256 and accepts access tokens only in
+// the Authorization header.
 package bananawiki
 
 import (
@@ -21,9 +22,16 @@ import (
 
 // Default endpoints of the production portal.
 const (
-	AuthURL    = "https://hosting.bananawiki.com/oauth/authorize"
-	TokenURL   = "https://hosting.bananawiki.com/oauth/token"
-	ProfileURL = "https://hosting.bananawiki.com/oauth/userinfo"
+	AuthURL    = "https://hosting.bananawiki.com/sso/authorize"
+	TokenURL   = "https://hosting.bananawiki.com/sso/token"
+	ProfileURL = "https://hosting.bananawiki.com/sso/userinfo"
+)
+
+// The path a portal has its endpoints under. LegacyPath is the one from before its rename to SSO, which a source
+// added back then still has in its URLs: every portal answers there, an older one only there.
+const (
+	SSOPath    = "/sso"
+	LegacyPath = "/oauth"
 )
 
 const maxProfileSize = 1 << 20

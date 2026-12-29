@@ -27,7 +27,7 @@ func TestLinkNewerThan(t *testing.T) {
 
 func TestDeletedPortalAccounts(t *testing.T) {
 	require.NoError(t, unittest.PrepareTestDatabase())
-	source := addHostingSource(t, "https://portal.example/oauth/token")
+	source := addHostingSource(t, "https://portal.example/sso/token")
 	ctx := t.Context()
 	at := time.Now().Add(-time.Minute)
 	event := func(sub, reason string, when time.Time) bananawiki.SignOutEvent {

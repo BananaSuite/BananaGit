@@ -39,7 +39,7 @@ import (
 //   - "Keep me signed in" is chosen once, on the portal: an E-PEEL sign-in that asked to stay
 //     signed in gets BananaGit's own "Remember this device" cookie (LogInRememberDays), any other one a session
 //     that ends with the browser, as before.
-//   - Signing out of BananaGit asks the portal to sign the account out everywhere (POST /oauth/signout).
+//   - Signing out of BananaGit asks the portal to sign the account out everywhere (POST /sso/signout).
 //   - Signing out of the portal, a wiki or another app reaches BananaGit through the portal's list of
 //     sign-outs, read every minute by the cron task "bananagit_hosting_signouts": the sessions of the linked
 //     account that started through E-PEEL before the sign-out end at their next request, and its
@@ -72,7 +72,10 @@ func signOutClient(source *auth_model.Source) (*bananawiki.SignOutClient, error)
 	if err != nil {
 		return nil, err
 	}
-	return &bananawiki.SignOutClient{BaseURL: base, ClientID: cfg.ClientID, ClientSecret: cfg.ClientSecret}, nil
+	return &bananawiki.SignOutClient{
+		BaseURL: base, Path: bananawiki.PortalPath(portalTokenURL(source)),
+		ClientID: cfg.ClientID, ClientSecret: cfg.ClientSecret,
+	}, nil
 }
 
 // AfterHostingSignIn runs once an OAuth2 sign-in of an existing account has its new session

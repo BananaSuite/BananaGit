@@ -65,11 +65,23 @@ func PortalBaseURL(tokenURL string) (string, error) {
 		return "", fmt.Errorf("bananawiki: token URL %q is not an http(s) URL", tokenURL)
 	}
 	path := strings.TrimSuffix(u.Path, "/")
-	path = strings.TrimSuffix(path, "/oauth/token")
-	if strings.Contains(path, "/oauth/") {
-		path = ""
+	base, found := strings.CutSuffix(path, SSOPath+"/token")
+	if !found {
+		base, found = strings.CutSuffix(path, LegacyPath+"/token")
 	}
-	return u.Scheme + "://" + u.Host + strings.TrimSuffix(path, "/"), nil
+	if !found && (strings.Contains(path, SSOPath+"/") || strings.Contains(path, LegacyPath+"/")) {
+		base = ""
+	}
+	return u.Scheme + "://" + u.Host + strings.TrimSuffix(base, "/"), nil
+}
+
+// PortalPath is the path the portal's endpoints are under, from the token endpoint of the OAuth2 source: the
+// other endpoints are next to the one the source uses, so a source works with the portal it was set up for.
+func PortalPath(tokenURL string) string {
+	if u, err := url.Parse(strings.TrimSpace(tokenURL)); err == nil && strings.HasSuffix(strings.TrimSuffix(u.Path, "/"), LegacyPath+"/token") {
+		return LegacyPath
+	}
+	return SSOPath
 }
 
 func (c *LookupClient) client() *http.Client {
