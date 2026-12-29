@@ -7,6 +7,7 @@ import (
 	stdctx "context"
 	"errors"
 	"fmt"
+	"net/http"
 	"sort"
 	"strconv"
 	"time"
@@ -124,6 +125,16 @@ func hostingSub(ctx stdctx.Context, source *auth_model.Source, u *user_model.Use
 		return "", err
 	}
 	return link.ExternalID, nil
+}
+
+// FromOtherSite tells whether another website led the browser here: a link, a redirect or an image on a page that is
+// not BananaGit's. The sign-out route is a plain link and now ends the sessions of the whole suite, so only
+// BananaGit's own pages, and an address typed by hand, may use it. A sister site on the same domain counts as
+// another one: the pages of hosted wikis are written by their users. Browsers send the header over HTTPS (and to
+// localhost); without it the request passes, as before.
+func FromOtherSite(req *http.Request) bool {
+	site := req.Header.Get("Sec-Fetch-Site")
+	return site == "cross-site" || site == "same-site"
 }
 
 // SignOutEverywhere runs when u signs out of BananaGit (the sign-out route): an account linked to E-PEEL

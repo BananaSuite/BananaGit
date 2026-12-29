@@ -468,6 +468,13 @@ func HandleSignOut(ctx *context.Context) {
 
 // SignOut sign out from login status
 func SignOut(ctx *context.Context) {
+	if bananagit_service.FromOtherSite(ctx.Req) { // BananaGit: a link on another site signs nobody out
+		if ctx.Doer != nil {
+			ctx.Flash.Info(ctx.Tr("bananagit.sign_out.other_site"))
+		}
+		ctx.Redirect(setting.AppSubURL + "/")
+		return
+	}
 	if ctx.Doer != nil {
 		websocket_service.PublishLogout(ctx.Doer.ID, ctx.Session.ID())
 	}
