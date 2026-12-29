@@ -7,21 +7,31 @@
 # the pull request and runs bananagit/scripts/release.sh, which signs the
 # release tag: the signing key never lives in CI, so a compromised workflow
 # cannot release anything that servers with signature checks would install.
+#
+# Two jobs: "check" runs upstream's code and its dependencies, so it can only
+# read; "propose" can write, and runs nothing but Git and our own script.
+# Actions are pinned to a commit, because a tag can be moved to other code.
 name: bananagit-sync
 on:
   schedule:
     - cron: "17 5 * * *"
   workflow_dispatch:
 permissions:
-  contents: write
-  pull-requests: write
-  issues: write
+  contents: read
 jobs:
-  sync:
+  check:
     if: github.repository == 'BananaSuite/BananaGit'
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.merge.outputs.tag }}
+      conflict: ${{ steps.merge.outputs.conflict }}
+      files: ${{ steps.merge.outputs.files }}
+      build: ${{ steps.build.outcome }}
+      test: ${{ steps.test.outcome }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: Apply the newest upstream release
         id: merge
         run: |
@@ -40,32 +50,14 @@ jobs:
             echo "$files"
             echo "END_OF_FILES"
           } >> "$GITHUB_OUTPUT"
-      - name: Ask for a manual merge
-        if: steps.merge.outputs.conflict != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.merge.outputs.conflict }}
-          FILES: ${{ steps.merge.outputs.files }}
-        run: |
-          title="Gitea $TAG needs a manual merge"
-          open=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq length)
-          test "$open" = 0 || exit 0
-          {
-            echo "Upstream released Gitea $TAG and it does not apply cleanly to main. The conflicts are in:"
-            echo
-            echo "$FILES" | sed 's/^/- `/; s/$/`/'
-            echo
-            echo "Run \`bananagit/scripts/sync-upstream.sh $TAG\` on a branch, resolve them, commit and open a pull request."
-          } > "$RUNNER_TEMP/body.md"
-          gh issue create --title "$title" --body-file "$RUNNER_TEMP/body.md"
       # Built here because pull requests opened by a workflow do not start other workflows.
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         if: steps.merge.outputs.tag != ''
         with:
           go-version-file: go.mod
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
         if: steps.merge.outputs.tag != ''
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         if: steps.merge.outputs.tag != ''
         with:
           node-version: 24
@@ -84,13 +76,50 @@ jobs:
             ./modules/bananagit/... ./services/bananagit/... ./routers/web/bananagit/... \
             ./services/auth/source/oauth2/bananawiki/... ./routers/web/admin/ ./modules/setting/
           python3 -m unittest bananagit.updater.test_updater
-      - name: Open a pull request
-        if: steps.merge.outputs.tag != ''
+  propose:
+    needs: check
+    if: needs.check.outputs.tag != '' || needs.check.outputs.conflict != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Ask for a manual merge
+        if: needs.check.outputs.conflict != ''
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.merge.outputs.tag }}
-          BUILD: ${{ steps.build.outcome }}
-          TEST: ${{ steps.test.outcome }}
+          TAG: ${{ needs.check.outputs.conflict }}
+          FILES: ${{ needs.check.outputs.files }}
+        run: |
+          title="Gitea $TAG needs a manual merge"
+          open=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq length)
+          test "$open" = 0 || exit 0
+          {
+            echo "Upstream released Gitea $TAG and it does not apply cleanly to main. The conflicts are in:"
+            echo
+            echo "$FILES" | sed 's/^/- `/; s/$/`/'
+            echo
+            echo "Run \`bananagit/scripts/sync-upstream.sh $TAG\` on a branch, resolve them, commit and open a pull request."
+          } > "$RUNNER_TEMP/body.md"
+          gh issue create --title "$title" --body-file "$RUNNER_TEMP/body.md"
+      # Applied again here: nothing the other job built or changed is taken over.
+      - name: Apply the same release
+        if: needs.check.outputs.tag != ''
+        env:
+          TAG: ${{ needs.check.outputs.tag }}
+        run: |
+          git config user.name "bananagit-sync"
+          git config user.email "bananagit-sync@users.noreply.github.com"
+          bananagit/scripts/sync-upstream.sh "$TAG"
+      - name: Open a pull request
+        if: needs.check.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.check.outputs.tag }}
+          BUILD: ${{ needs.check.outputs.build }}
+          TEST: ${{ needs.check.outputs.test }}
         run: |
           branch="sync/gitea-$TAG"
           # One pull request per release: when one exists (open, merged, or closed by a maintainer who chose
