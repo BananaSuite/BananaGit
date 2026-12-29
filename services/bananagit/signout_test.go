@@ -9,7 +9,12 @@ import (
 
 	"gitea.dev/models/unittest"
 	user_model "gitea.dev/models/user"
+	"gitea.dev/modules/session"
+	"gitea.dev/modules/setting"
+	"gitea.dev/modules/timeutil"
 	"gitea.dev/services/auth/source/oauth2/bananawiki"
+	"gitea.dev/services/context"
+	"gitea.dev/services/contexttest"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -62,4 +67,40 @@ func TestDeletedPortalAccounts(t *testing.T) {
 
 	// An account linked to nobody here: nothing to do.
 	require.NoError(t, deletedAccount(ctx, source, event("acct-unknown", bananawiki.ReasonDeletedEverywhere, at)))
+}
+
+func TestSignOutReachesRestoredSessions(t *testing.T) {
+	require.NoError(t, unittest.PrepareTestDatabase())
+	source := addHostingSource(t, "https://portal.example/sso/token")
+	link(t, source, 8, "acct-8")
+	now := time.Now().Unix()
+
+	// restore is a browser that comes back with the "Remember this device" cookie given out at issued.
+	restore := func(uid, issued int64) (*context.Context, *memStore) {
+		store := newMemStore(map[string]any{session.KeyUID: uid})
+		ctx, _ := contexttest.MockContext(t, "/", contexttest.MockContextOption{SessionStore: store})
+		ctx.Doer = unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: uid})
+		AfterRememberedSignIn(ctx, ctx.Doer, timeutil.TimeStamp(issued+int64(setting.LogInRememberDays)*timeutil.Day))
+		return ctx, store
+	}
+
+	ctx, store := restore(8, now-600)
+	assert.Equal(t, now-600, store.Get(KeyHostingSignedInAt), "the mark is from the sign-in the session continues")
+	SignOutGuard(ctx)
+	assert.False(t, store.destroyed)
+
+	// The account signed out everywhere before the browser came back, and that is only read now.
+	_, err := signOut(t.Context(), source, "acct-8", time.Unix(now-300, 0))
+	require.NoError(t, err)
+	SignOutGuard(ctx)
+	assert.True(t, store.destroyed)
+
+	// Signed in again since: that cookie, and the session it restores, stay.
+	ctx, store = restore(8, now-60)
+	SignOutGuard(ctx)
+	assert.False(t, store.destroyed)
+
+	// An account that is not linked is BananaGit's own business.
+	_, store = restore(2, now-600)
+	assert.Nil(t, store.Get(KeyHostingSignedInAt))
 }

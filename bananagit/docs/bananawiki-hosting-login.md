@@ -186,8 +186,9 @@ together when they share the portal:
   E-PEEL* (`bananagit_hosting_signouts`, every minute) reads with
   the same credentials. The account's sessions that started through E-PEEL
   before the sign-out end at their next request, and its "Remember this
-  device" cookies stop working. Sessions started with a BananaGit password are
-  BananaGit's own business and stay, as on the wikis.
+  device" cookies stop working, along with the sessions those cookies
+  restored after the browser was closed. Sessions started with a BananaGit
+  password are BananaGit's own business and stay, as on the wikis.
 * **Deleting the portal account** reaches BananaGit the same way, and the
   BananaGit user loses its link within a minute (reason `deleted`): it stays as
   an ordinary user, signing in with its BananaGit password if it has one. When

@@ -134,6 +134,7 @@ func autoSignIn(ctx *context.Context) (bool, error) {
 	}); err != nil {
 		return false, fmt.Errorf("unable to updateSession: %w", err)
 	}
+	bananagit_service.AfterRememberedSignIn(ctx, u, t.ExpiresUnix) // BananaGit: the suite's sign-out reaches restored sessions too
 
 	if err := resetLocale(ctx, u); err != nil {
 		return false, err

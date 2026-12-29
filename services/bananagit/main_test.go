@@ -62,7 +62,7 @@ func (s *memStore) Flush() error {
 	return nil
 }
 
-func (s *memStore) ID() string     { return "test-session" }
+func (s *memStore) ID() string { return "test-session" }
 
 func (s *memStore) Release() error { return nil }
 

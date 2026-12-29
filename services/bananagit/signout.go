@@ -99,6 +99,24 @@ func AfterHostingSignIn(ctx *context.Context, source *auth_model.Source, u *user
 	ctx.SetSiteCookie(setting.CookieRememberName, nt.ID+":"+token, setting.LogInRememberDays*timeutil.Day)
 }
 
+// AfterRememberedSignIn runs once "Remember this device" restored a session (autoSignIn). The new session of an
+// account linked to E-PEEL gets the mark of the sign-in it continues: without it a portal sign-out would only stop
+// the cookie from working and leave this session open. tokenExpires is the expiry of the cookie that was used, which
+// tells when it was given out: before any sign-out meant for this device, applied already or not.
+func AfterRememberedSignIn(ctx *context.Context, u *user_model.User, tokenExpires timeutil.TimeStamp) {
+	source, err := HostingSource(ctx)
+	if err != nil || source == nil {
+		return
+	}
+	if sub, err := hostingSub(ctx, source, u); err != nil || sub == "" {
+		return
+	}
+	issued := min(int64(tokenExpires)-int64(setting.LogInRememberDays)*timeutil.Day, time.Now().Unix())
+	if err := ctx.Session.Set(KeyHostingSignedInAt, issued); err != nil {
+		log.Error("BananaGit: marking the restored session of %s: %v", u.Name, err)
+	}
+}
+
 // hostingSub is the portal account linked to u through source, or "".
 func hostingSub(ctx stdctx.Context, source *auth_model.Source, u *user_model.User) (string, error) {
 	link, has, err := db.Get[user_model.ExternalLoginUser](ctx, builder.Eq{"user_id": u.ID, "login_source_id": source.ID})
