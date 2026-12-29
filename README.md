@@ -120,12 +120,14 @@ sudo systemctl enable --now bananagit
 ### 5. Finish in the browser
 
 Open `http://<server>:3000`, fill in the database and the administrator
-account, and submit. Then stop the installer from being able to rewrite the
-configuration:
+account, and submit. Then stop the service from being able to rewrite its
+configuration (the installer created the file as `git`, so change the owner
+too):
 
 ```sh
-sudo chmod 750 /etc/bananagit
+sudo chown root:git /etc/bananagit/app.ini
 sudo chmod 640 /etc/bananagit/app.ini
+sudo chmod 750 /etc/bananagit
 ```
 
 ### 6. Install the updater
@@ -134,8 +136,13 @@ sudo chmod 640 /etc/bananagit/app.ini
 sudo cp -r BananaGit/bananagit/updater BananaGit/bananagit/bananagit-update /opt/bananagit/
 sudo ln -s /opt/bananagit/bananagit-update /usr/local/bin/bananagit-update
 echo "{\"version\": \"$VERSION\"}" | sudo tee /opt/bananagit/config/settings.json
+sudo install -m 600 ALLOWED_SIGNERS /opt/bananagit/config/allowed_signers
 sudo bananagit-update check
 ```
+
+`ALLOWED_SIGNERS` is a file with the maintainers' release keys, one
+`email ssh-ed25519 AAAA…` per line; verify their fingerprints through a second
+channel. Without it the updater installs nothing.
 
 `check` should print the installed and the latest version. If your service
 name, user, `app.ini` path or port differ from the ones above, add them to
@@ -154,8 +161,7 @@ Automatic updates are off until you enable them, and require signed releases:
 sudo bananagit-update updates enable --require-signatures ALLOWED_SIGNERS --interval 60
 ```
 
-`ALLOWED_SIGNERS` holds the maintainers' release keys; verify their
-fingerprints through a second channel. What an update does step by step, every
+What an update does step by step, every
 setting and what to do when one fails are in [bananagit/docs/updating.md](bananagit/docs/updating.md).
 
 ## Following Gitea

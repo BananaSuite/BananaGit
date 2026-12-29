@@ -8,6 +8,18 @@ sudo bananagit-update check      # what update would install, without installing
 sudo bananagit-update update
 ```
 
+It installs only releases signed by a key you trust: put the maintainers' keys
+in `/opt/bananagit/config/allowed_signers` first. Without that file, `update`
+stops before it changes anything; `update --allow-unsigned` installs anyway,
+that once.
+
+The updater does not update itself. When its files change (the release notes
+say so), copy them again from a checkout of the release:
+
+```sh
+sudo cp -r BananaGit/bananagit/updater BananaGit/bananagit/bananagit-update /opt/bananagit/
+```
+
 ## What an update does
 
 1. **Find the release.** The update source's release tags (`vX.Y.Z.N`) are
@@ -17,22 +29,27 @@ sudo bananagit-update update
    GitHub, then the mirror on `git.officinatecnologica.eu`. An installed
    version that is the same or newer ends here (`current`): BananaGit never
    downgrades, because Gitea's database migrations only go forward.
-2. **Verify it.** With signatures required, the release must be an annotated
-   tag SSH-signed by a key in `config/allowed_signers`, for its own name. Tags
-   that do not verify are skipped and listed (`skipped_releases`), up to 20.
+2. **Verify it.** The release must be an annotated tag SSH-signed by a key in
+   `config/allowed_signers`, for its own name. Tags that do not verify are
+   skipped and listed (`skipped_releases`), up to 20. The signature is left out
+   only when that file does not exist and you accepted unsigned releases.
 3. **Download.** The binary for this machine
    (`bananagit-<version>-<os>-<arch>`) comes from the release's downloads on
    the same forge and must match the SHA-256 written in the tag message. The
    signature on the tag therefore covers the binary. The server keeps running.
 4. **Back up.** The service stops. The database is copied (SQLite: the file;
-   PostgreSQL: `pg_dump -Fc`) and `bananagit dump` writes a full archive, both
-   in `backups/before-update-<time>/`.
+   PostgreSQL: `pg_dump -Fc`, with the connection in `app.ini`) and
+   `bananagit dump` writes a full archive, both in
+   `backups/before-update-<time>/`, which only root can open. The database,
+   `app.ini` and `dump` are read with the service account's rights, not
+   root's, and the database is put back the same way.
 5. **Switch.** `current` points to the new binary and the service starts; the
    new release migrates the database as it starts.
 6. **Health check.** `/api/healthz` must report `pass` within 3 minutes. If
    not, the service stops, `current` points back, the database copy is
-   restored and the old release starts: the result is `rolled_back` and the
-   release is recorded as failed.
+   restored (PostgreSQL: in one transaction, so all of it or nothing) and the
+   old release starts: the result is `rolled_back` and the release is recorded
+   as failed.
 7. **Clean up.** Backups beyond the retention count (3) and releases other
    than the new and the previous one are removed.
 
@@ -68,7 +85,7 @@ Different, because BananaGit is one Go binary with a database:
 
 | BananaWiki | BananaGit |
 | --- | --- |
-| Deploys the source at the tag (`git archive`) and builds a virtual environment from hash-pinned wheels | Downloads a built binary; its SHA-256 is in the signed tag message. Dependencies are pinned at build time by `go.sum` and `package-lock.json` |
+| Deploys the source at the tag (`git archive`) and builds a virtual environment from hash-pinned wheels | Downloads a built binary; its SHA-256 is in the signed tag message. Dependencies are pinned at build time by `go.sum` and `pnpm-lock.yaml` |
 | Tags `vX.Y.Z` | Tags `vX.Y.Z.N` (Gitea's version plus our counter) |
 | Requires a fast-forward of the installed commit | Requires a higher version; never downgrades |
 | Live snapshot of files, short stop to refresh it | Stops first, then copies the database and runs `dump`; downtime includes the backup |
@@ -125,10 +142,17 @@ release that last failed, and why) and `history.jsonl` (one line per run).
   (`journalctl -u bananagit`) says why the new release did not start.
   Automatic updates skip that release until a newer one appears; once the
   cause is fixed, `sudo bananagit-update update` tries it again.
+* **`rollback_failed`:** the new release failed and the database could not be
+  put back, so the service stays stopped. Fix the cause named in the message
+  (a database server that does not answer, a full disk), then roll back by hand.
+* **`There are no trusted release keys`:** see the beginning of this page.
 * **Rolling back by hand:** stop the service, point `current` at the previous
-  binary in `releases/`, restore `backups/before-update-<time>/database.*`
-  (copy the SQLite file back, or `pg_restore --clean`), start the service and
-  set `version` in `settings.json` back.
+  binary in `releases/`, restore `backups/before-update-<time>/database.*`,
+  start the service and set `version` in `settings.json` back. SQLite: delete
+  `gitea.db-wal`, `-shm` and `-journal` next to the database and copy
+  `database.sqlite3` over it, as the service account. PostgreSQL, as a role
+  that owns the tables:
+  `sudo cat database.pgdump | pg_restore --clean --if-exists --no-owner --single-transaction -d <name>`.
 * **`No release could be used`:** the message lists each source and why: no
   network, no `vX.Y.Z.N` tag yet, or tags that are not signed by a key in
   `allowed_signers`.

@@ -40,7 +40,8 @@ WantedBy=timers.target
 def set_updates(manager: Manager, args: argparse.Namespace) -> dict:
     policy = manager.policy()
     if args.action == "status":
-        return {**policy, "signatures_required": manager.signers() is not None}
+        return {**policy, "trusted_keys": manager.signers() is not None,
+                "signatures_required": manager.signers() is not None or not policy["unsigned"]}
     if args.require_signatures:
         shutil.copyfile(args.require_signatures, manager.config / "allowed_signers")
         (manager.config / "allowed_signers").chmod(0o600)
@@ -75,6 +76,8 @@ def main() -> int:
     commands.add_parser("check", help="Show what update would install, without installing")
     update = commands.add_parser("update", help="Back up, install the latest release, check health, roll back on failure")
     update.add_argument("--automatic", action="store_true", help=argparse.SUPPRESS)
+    update.add_argument("--allow-unsigned", action="store_true",
+                        help="Install even though this server has no trusted release keys (config/allowed_signers)")
     # Earlier docs said to add --retry-failed to try a failed release again; an update run by hand always does.
     update.add_argument("--retry-failed", action="store_true", help=argparse.SUPPRESS)
     updates = commands.add_parser("updates", help="Opt into or out of automatic updates")
@@ -89,7 +92,7 @@ def main() -> int:
         if args.command == "check":
             result = manager.check()
         elif args.command == "update":
-            result = manager.update(automatic=args.automatic)
+            result = manager.update(automatic=args.automatic, allow_unsigned=args.allow_unsigned)
         else:
             result = set_updates(manager, args)
     except (UpdateError, subprocess.SubprocessError, OSError) as error:

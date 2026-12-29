@@ -7,13 +7,16 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import pwd
+import shutil
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from .manager import Manager
+from .manager import _KEPT_IN_PLACE, Manager, _ini_value
 from .release import Source, UpdateError, asset_name, download, expected_checksum, valid_url, version_of
 
 
@@ -106,6 +109,7 @@ class Update(unittest.TestCase):
             (self.root / "releases" / version).mkdir(parents=True)
             (self.root / "releases" / version / "bananagit").write_text(version)
         (self.root / "current").symlink_to(Path("releases/28.5.0.1/bananagit"))
+        (self.root / "config/allowed_signers").write_text("maintainer@example.org ssh-ed25519 AAAA\n")
         self.manager = Manager(self.root)
         self.backup = self.root / "backups/before-update-1"
         self.backup.mkdir(parents=True)
@@ -153,9 +157,157 @@ class Update(unittest.TestCase):
             self.assertEqual(self.manager.update()["outcome"], "complete")
         self.assertFalse((self.root / "config/failed.json").exists())
 
+    def test_nothing_is_installed_without_trusted_keys_unless_that_was_accepted(self):
+        (self.root / "config/allowed_signers").unlink()
+        with mock.patch.object(Manager, "healthy", lambda manager, settings: True):
+            with self.assertRaisesRegex(UpdateError, "no trusted release keys"):
+                self.manager.update()
+            (self.root / "config/updates.json").write_text(json.dumps({"enabled": True}))
+            with self.assertRaisesRegex(UpdateError, "no trusted release keys"):
+                self.manager.update(automatic=True)
+            self.assertEqual(Path(self.root / "current").resolve().parent.name, "28.5.0.1")
+            self.assertFalse((self.root / "releases/28.5.0.2").exists(), "not even downloaded")
+            self.assertEqual(self.manager.update(allow_unsigned=True)["outcome"], "complete")
+
+    def test_the_standing_choice_for_unsigned_releases_is_kept(self):
+        (self.root / "config/allowed_signers").unlink()
+        (self.root / "config/updates.json").write_text(json.dumps({"enabled": True, "unsigned": True}))
+        with mock.patch.object(Manager, "healthy", lambda manager, settings: True):
+            self.assertEqual(self.manager.update(automatic=True)["outcome"], "complete")
+
+    def test_a_rollback_that_fails_says_so_and_leaves_the_service_stopped(self):
+        commands = []
+
+        def run(manager, *command, **options):
+            commands.append(command)
+            return subprocess.CompletedProcess(command, 0)
+
+        def restore(manager, settings, folder):
+            raise UpdateError("pg_restore failed: no connection")
+
+        with mock.patch.object(Manager, "healthy", lambda manager, settings: False), \
+                mock.patch.object(Manager, "restore_database", restore), mock.patch.object(Manager, "run", run), \
+                self.assertRaisesRegex(UpdateError, "could not be put back.*no connection.*The service is stopped"):
+            self.manager.update()
+        self.assertEqual(commands[-1], ("systemctl", "stop", "bananagit"))
+        self.assertEqual(json.loads((self.root / "config/failed.json").read_text())["version"], "28.5.0.2")
+        last = json.loads((self.root / "config/history.jsonl").read_text().splitlines()[-1])
+        self.assertEqual((last["outcome"], last["backup"]), ("rollback_failed", str(self.backup)))
+
     def test_never_a_downgrade(self):
         (self.root / "config/settings.json").write_text(json.dumps({"version": "28.5.0.3"}))
         self.assertEqual(self.manager.update()["outcome"], "current")
+
+
+class Database(unittest.TestCase):
+    """How app.ini and the database are read: with the rights of the service, never with root's."""
+
+    def test_values_are_read_as_gitea_reads_them(self):
+        for written, value in (("plain", "plain"), ("a b ; comment", "a b"), ("`a#b;c`", "a#b;c"), ('"quoted"', "quoted"),
+                               ('"""x`y"""', "x`y"), ("", ""), (None, "")):
+            self.assertEqual(_ini_value(written), value, written)
+
+    def test_the_postgres_connection_is_the_one_of_the_service(self):
+        for written, expected in (("127.0.0.1:5433", ("127.0.0.1", "5433")), ("db.example.org", ("db.example.org", "5432")),
+                                  ("[::1]:5433", ("::1", "5433")), ("[::1]", ("::1", "5432")), ("::1", ("::1", "5432")),
+                                  ("/run/postgresql", ("/run/postgresql", "5432")), ("", ("127.0.0.1", "5432")),
+                                  ("/run/pg:5433", ("/run/pg", "5433"))):
+            connection = Manager.postgres({"host": written, "name": "gitea?x=y", "user": "git", "passwd": "p"})
+            self.assertEqual((connection["PGHOST"], connection["PGPORT"]), expected, written)
+            self.assertEqual((connection["PGDATABASE"], connection["PGPASSWORD"]), ("gitea", "p"))
+
+    def test_extensions_and_schemas_are_not_dropped_by_a_rollback(self):
+        for line in ("2; 3079 16385 EXTENSION - pg_trgm ", "3900; 0 0 COMMENT - EXTENSION pg_trgm ",
+                     "6; 2615 16386 SCHEMA - gitea gitea", "3901; 0 0 ACL - SCHEMA public postgres"):
+            self.assertTrue(_KEPT_IN_PLACE.match(line), line)
+        for line in ("215; 1259 16390 TABLE public repository gitea", "3700; 0 16390 TABLE DATA public repository gitea",
+                     "3500; 1259 16400 INDEX public EXTENSION_x gitea"):
+            self.assertFalse(_KEPT_IN_PLACE.match(line), line)
+
+    def test_every_command_on_the_database_runs_as_the_service(self):
+        root = Path(tempfile.mkdtemp())
+        for kind, database in (("sqlite3", "PATH = /srv/gitea.db"), ("postgres", "HOST = db\nNAME = gitea\nPASSWD = `s3#cret`")):
+            calls = []
+
+            def run(manager, *command, user=None, stdout=None, environment=None, **options):
+                calls.append((command, user))
+                self.assertNotIn("s3#cret", " ".join(command), "no password on a command line")
+                return subprocess.CompletedProcess(command, 0, f"[database]\n  DB_TYPE = {kind}\n{database}\n"  # noqa: B023
+                                                   if command[-1] == "/etc/app.ini" else "")
+
+            with mock.patch.object(Manager, "run", run), mock.patch("bananagit.updater.manager.time.strftime",
+                                                                    lambda *arguments: kind):  # noqa: B023
+                manager = Manager(root)
+                settings = {"app_ini": "/etc/app.ini", "user": "git"}
+                folder = manager.backup(settings, Path("/opt/bananagit/current"))
+                self.assertEqual(folder.stat().st_mode & 0o777, 0o700)
+                manager.restore_database(settings, folder)
+            self.assertTrue(calls)
+            self.assertEqual({user for _command, user in calls}, {"git"}, calls)
+
+
+@unittest.skipUnless(os.geteuid() == 0, "needs root, to run commands as another account")
+class ServiceRights(unittest.TestCase):
+    """The same with real files and a real second account: what the service plants does not reach root's files."""
+
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root)
+        self.root.chmod(0o755)
+        account = pwd.getpwnam("nobody")
+        self.home = self.root / "service"
+        self.home.mkdir()
+        self.secret = self.root / "secret"
+        self.secret.write_text("root only")
+        self.secret.chmod(0o600)
+        self.binary = self.root / "bananagit"
+        self.binary.write_text("#!/bin/sh\nid -un\n")
+        self.binary.chmod(0o755)
+        self.database = self.home / "gitea.db"
+        self.database.write_text("before")
+        self.ini = self.home / "app.ini"
+        self.ini.write_text(f"[database]\nDB_TYPE = sqlite3\nPATH = {self.database}\n")
+        for path in (self.home, self.database, self.ini):
+            os.chown(path, account.pw_uid, account.pw_gid)
+        self.settings = {"app_ini": str(self.ini), "user": "nobody"}
+        self.manager = Manager(self.root)
+
+    def assert_untouched(self):
+        self.assertEqual((self.secret.read_text(), self.secret.stat().st_uid), ("root only", 0))
+
+    def test_backup_and_rollback(self):
+        folder = self.manager.backup(self.settings, self.binary)
+        self.assertEqual((folder / "dump.zip").read_text(), "nobody\n", "dump runs as the service, into root's folder")
+        self.assertEqual({(path.stat().st_uid, path.name) for path in (folder, *folder.iterdir())},
+                         {(0, folder.name), (0, "database.sqlite3"), (0, "dump.zip")})
+        self.database.write_text("migrated")
+        (self.home / "gitea.db-wal").write_text("of the new release")
+        self.manager.restore_database(self.settings, folder)
+        self.assertEqual(self.database.read_text(), "before")
+        self.assertEqual(self.database.stat().st_uid, pwd.getpwnam("nobody").pw_uid)
+        self.assertFalse((self.home / "gitea.db-wal").exists())
+
+    def test_a_link_in_place_of_the_database_is_not_followed_with_roots_rights(self):
+        folder = self.manager.backup(self.settings, self.binary)
+        self.database.unlink()
+        self.database.symlink_to(self.secret)
+        with self.assertRaisesRegex(UpdateError, "tee failed"):
+            self.manager.restore_database(self.settings, folder)
+        self.assert_untouched()
+        with self.assertRaisesRegex(UpdateError, "cat failed"):
+            shutil.rmtree(folder)
+            self.manager.backup(self.settings, self.binary)
+        self.assert_untouched()
+
+    def test_app_ini_cannot_name_a_file_of_root(self):
+        self.ini.write_text(f"[database]\nDB_TYPE = sqlite3\nPATH = {self.secret}\n")
+        with self.assertRaisesRegex(UpdateError, "cat failed"):
+            self.manager.backup(self.settings, self.binary)
+        self.ini.unlink()
+        self.ini.symlink_to(self.secret)
+        with self.assertRaisesRegex(UpdateError, "cat failed"):
+            self.manager.database(self.settings)
+        self.assert_untouched()
 
 
 if __name__ == "__main__":

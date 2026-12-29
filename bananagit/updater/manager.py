@@ -6,6 +6,11 @@ Layout under the root (``/opt/bananagit`` by default)::
     releases/    one binary per installed version
     current ->   the running binary (the systemd unit's ExecStart)
     backups/     before-update-<time>/ : the database copy and a `dump` archive
+
+This runs as root; the service does not, and it may be able to write app.ini
+and its own data. So the backups belong to root alone, and app.ini, the
+database and `dump` are only ever touched with the service account's rights: a
+link or a path planted there leads nowhere the service could not go by itself.
 """
 
 from __future__ import annotations
@@ -14,8 +19,11 @@ import configparser
 import json
 import os
 import platform as host
+import pwd
+import re
 import shutil
 import subprocess
+import tempfile
 import time
 import urllib.request
 from pathlib import Path
@@ -28,6 +36,19 @@ DEFAULTS = {
     "service": "bananagit", "user": "git", "app_ini": "/etc/bananagit/app.ini",
     "health_url": "http://127.0.0.1:3000/api/healthz", "health_timeout": 180, "version": "",
 }
+# What PostgreSQL restores in place: extensions and schemas may belong to the database's administrator, and stay.
+_KEPT_IN_PLACE = re.compile(r"\d+; \d+ \d+ ((COMMENT|ACL) - )?(EXTENSION|SCHEMA) ")
+
+
+def _ini_value(value: str | None) -> str:
+    """A value of app.ini as Gitea reads it: between backticks or triple quotes, or up to a comment."""
+    value = (value or "").strip()
+    for quote in ('"""', "`"):
+        end = value.rfind(quote)
+        if value.startswith(quote) and end >= len(quote):
+            return value[len(quote):end]
+    value = re.split(r"[#;]", value, maxsplit=1)[0].strip()
+    return value[1:-1] if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"" else value
 
 
 def _read(path: Path, default: dict) -> dict:
@@ -65,9 +86,25 @@ class Manager:
 
     # The service
 
-    def run(self, *command: str, user: str | None = None, check: bool = True) -> subprocess.CompletedProcess:
-        prefix = ["sudo", "-u", user, "--"] if user else []
-        return subprocess.run([*prefix, *command], capture_output=True, text=True, timeout=3600, check=check)
+    def run(self, *command: str, user: str | None = None, check: bool = True, stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE, environment: dict | None = None) -> subprocess.CompletedProcess:
+        """Run a command as root, or as *user* with that account's rights, environment and nothing else.
+
+        *stdin* and *stdout* may be files only root can open: the command gets them already open.
+        """
+        options: dict = {}
+        if user:
+            account = pwd.getpwnam(user)
+            options = {"user": account.pw_uid, "group": account.pw_gid, "umask": 0o077, "cwd": "/",
+                       "extra_groups": os.getgrouplist(user, account.pw_gid), "start_new_session": True,
+                       "env": {"PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+                               "HOME": account.pw_dir, "USER": user, "LOGNAME": user, "LANG": "C.UTF-8",
+                               **(environment or {})}}
+        result = subprocess.run(command, stdin=stdin, stdout=stdout, stderr=subprocess.PIPE, text=True, timeout=3600,
+                                check=False, **options)
+        if check and result.returncode:
+            raise UpdateError(f"{Path(command[0]).name} failed: {(result.stderr or '').strip()[-1000:] or 'no message'}")
+        return result
 
     def healthy(self, settings: dict) -> bool:
         deadline = time.monotonic() + int(settings["health_timeout"])
@@ -90,37 +127,77 @@ class Manager:
     # Backup and restore of the database
 
     def database(self, settings: dict) -> dict:
-        parser = configparser.ConfigParser(interpolation=None, strict=False)
-        parser.read_string("[DEFAULT]\n" + Path(settings["app_ini"]).read_text())
-        return dict(parser["database"]) if parser.has_section("database") else {}
+        """The ``[database]`` section of app.ini, read as the service. The service may have written it: use its
+        values with the service's rights only."""
+        text = self.run("cat", "--", settings["app_ini"], user=settings["user"]).stdout
+        parser = configparser.ConfigParser(interpolation=None, strict=False, allow_no_value=True)
+        parser.read_string("[DEFAULT]\n" + "\n".join(line.strip() for line in text.splitlines()))
+        if not parser.has_section("database"):
+            return {}
+        return {key: _ini_value(value) for key, value in parser["database"].items()}
+
+    @staticmethod
+    def sqlite_path(database: dict) -> str:
+        path = database.get("path", "")
+        if not path.startswith("/"):
+            raise UpdateError("Write the database's absolute PATH in the [database] section of app.ini.")
+        return path
+
+    @staticmethod
+    def postgres(database: dict) -> dict:
+        """The connection BananaGit itself uses, as environment variables, so that no password is on a command line."""
+        address, port = database.get("host", ""), "5432"
+        if match := re.fullmatch(r"\[(.*)\](?::(\d*))?|([^:]*):(\d*)", address):
+            address, port = match[1] or match[3] or "", match[2] or match[4] or port
+        return {"PGHOST": address or "127.0.0.1", "PGPORT": port, "PGUSER": database.get("user", ""),
+                "PGPASSWORD": database.get("passwd", ""), "PGSSLMODE": database.get("ssl_mode") or "disable",
+                "PGDATABASE": database.get("name", "").partition("?")[0]}
 
     def backup(self, settings: dict, binary: Path) -> Path:
-        """With the service stopped: a restorable copy of the database, then Gitea's own full dump."""
+        """With the service stopped: a restorable copy of the database, then Gitea's own full dump. Both are read
+        with the service's rights and written to a folder only root can open."""
         folder = self.root / "backups" / ("before-update-" + time.strftime("%Y%m%d-%H%M%S", time.gmtime()))
         folder.mkdir(mode=0o700, parents=True)
-        database = self.database(settings)
-        kind = database.get("db_type", "sqlite3")
+        database, user = self.database(settings), settings["user"]
+        kind = database.get("db_type") or "sqlite3"
         if kind == "sqlite3":
-            shutil.copy2(database["path"], folder / "database.sqlite3")
+            path = self.sqlite_path(database)
+            for suffix in ("", "-wal", "-journal"):  # the last two exist when the service did not stop cleanly
+                if not suffix or not self.run("test", "-e", path + suffix, user=user, check=False).returncode:
+                    with (folder / f"database.sqlite3{suffix}").open("wb") as target:
+                        self.run("cat", "--", path + suffix, user=user, stdout=target)
         elif kind == "postgres":
             with (folder / "database.pgdump").open("wb") as target:
-                subprocess.run(["sudo", "-u", "postgres", "pg_dump", "-Fc", database["name"]], stdout=target,
-                               check=True, timeout=3600)
+                self.run("pg_dump", "--format=custom", user=user, stdout=target, environment=self.postgres(database))
         else:
             raise UpdateError(f"Automatic rollback knows SQLite and PostgreSQL, not {kind}. Nothing was changed.")
-        shutil.chown(folder, settings["user"])
-        self.run(str(binary), "dump", "--config", settings["app_ini"], "--file", str(folder / "dump.zip"),
-                 "--skip-log", user=settings["user"])
+        with (folder / "dump.zip").open("wb") as target:
+            self.run(str(binary), "dump", "--config", settings["app_ini"], "--type", "zip", "--file", "-",
+                     "--skip-log", user=user, stdout=target)
         return folder
 
     def restore_database(self, settings: dict, folder: Path) -> None:
-        database = self.database(settings)
+        """Put the copy back, with the service's rights: PostgreSQL in one transaction, so all of it or nothing."""
+        database, user = self.database(settings), settings["user"]
         if (folder / "database.sqlite3").exists():
-            shutil.copy2(folder / "database.sqlite3", database["path"])
-            shutil.chown(database["path"], settings["user"])
-        else:
-            self.run("pg_restore", "--clean", "--if-exists", "-d", database["name"], str(folder / "database.pgdump"),
-                     user="postgres")
+            path = self.sqlite_path(database)
+            # What the new release left beside its database must not be replayed into the old one.
+            self.run("rm", "-f", "--", path + "-wal", path + "-shm", path + "-journal", user=user)
+            for suffix in ("", "-wal", "-journal"):
+                if (folder / f"database.sqlite3{suffix}").exists():
+                    with (folder / f"database.sqlite3{suffix}").open("rb") as source:
+                        self.run("tee", "--", path + suffix, user=user, stdin=source, stdout=subprocess.DEVNULL)
+            return
+        connection = self.postgres(database)
+        with (folder / "database.pgdump").open("rb") as source, tempfile.NamedTemporaryFile("w") as entries:
+            contents = self.run("pg_restore", "--list", user=user, stdin=source).stdout.splitlines()
+            entries.write("\n".join(line for line in contents if not _KEPT_IN_PLACE.match(line)) + "\n")
+            entries.flush()
+            os.chmod(entries.name, 0o644)  # noqa: S103 - names of tables, for the service account to read
+            source.seek(0)
+            self.run("pg_restore", "--clean", "--if-exists", "--no-owner", "--no-privileges", "--single-transaction",
+                     "--use-list", entries.name, "--dbname", connection["PGDATABASE"], user=user, stdin=source,
+                     environment=connection)
 
     def prune(self, keep: int, protect: Path) -> None:
         folders = sorted((self.root / "backups").glob("before-update-*"), reverse=True)
@@ -135,17 +212,22 @@ class Manager:
         source = Source(self.root, settings["urls"], self.signers())
         url, tag, _message = source.latest()
         return {"installed": settings["version"], "latest": tag, "source": url, "skipped_releases": source.skipped,
+                "signature_checked": source.signers is not None,
                 "update": (version_of(tag) or ()) > (version_of("v" + settings["version"]) or ())}
 
-    def update(self, *, automatic: bool = False) -> dict:
+    def update(self, *, automatic: bool = False, allow_unsigned: bool = False) -> dict:
         """Install the newest release. An automatic run skips a release that was rolled back; one run by hand
-        tries it again."""
+        tries it again. Without trusted keys nothing is installed, unless the administrator accepted that."""
         settings, policy = self.settings(), self.policy()
         if automatic and not policy["enabled"]:
             return {"outcome": "disabled"}
         service = settings["service"]
         if automatic and self.run("systemctl", "is-active", "--quiet", service, check=False).returncode:
             return self.event("skipped", reason="The service was stopped on purpose.")
+        if self.signers() is None and not (allow_unsigned or policy["unsigned"]):
+            raise UpdateError(f"There are no trusted release keys ({self.config / 'allowed_signers'}), so nobody can "
+                              "tell who made this release, and it would run on this server. Put the maintainers' keys "
+                              "there, or add --allow-unsigned to accept unsigned releases. Nothing was changed.")
         source = Source(self.root, settings["urls"], self.signers())
         url, tag, message = source.latest()
         version, installed = tag.removeprefix("v"), settings["version"]
@@ -155,7 +237,7 @@ class Manager:
         failed = _read(self.config / "failed.json", {})
         if automatic and failed.get("version") == version:
             return self.event("paused", version=version, reason=f"This release failed before: {failed.get('reason')}")
-        kind = self.database(settings).get("db_type", "sqlite3")
+        kind = self.database(settings).get("db_type") or "sqlite3"
         if kind not in ("sqlite3", "postgres"):
             raise UpdateError(f"Automatic rollback knows SQLite and PostgreSQL, not {kind}. Nothing was changed.")
         machine = {"x86_64": "amd64", "aarch64": "arm64", "arm64": "arm64"}.get(host.machine(), host.machine())
@@ -185,9 +267,16 @@ class Manager:
         except Exception as error:
             self.run("systemctl", "stop", service, check=False)
             self.switch(previous.parent.name)
-            self.restore_database(settings, backup)
-            self.run("systemctl", "start", service)
             _write(self.config / "failed.json", {"version": version, "reason": str(error)[:2000]})
+            try:
+                self.restore_database(settings, backup)
+            except Exception as problem:
+                self.event("rollback_failed", version=version, restored_version=installed, backup=str(backup),
+                           reason=str(error)[:2000], problem=str(problem)[:2000])
+                raise UpdateError(f"The new release failed ({error}) and the database could not be put back "
+                                  f"({problem}). The service is stopped; the copy is in {backup}. See \"Rolling back "
+                                  "by hand\" in bananagit/docs/updating.md.") from error
+            self.run("systemctl", "start", service)
             self.event("rolled_back", version=version, restored_version=installed, backup=str(backup),
                        reason=str(error)[:2000], healthy=self.healthy(settings))
             raise
