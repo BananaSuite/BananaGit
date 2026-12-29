@@ -3,3 +3,14 @@ updateNotifier: false
 ignoreScripts: true
 minimumReleaseAge: 0
 verifyDepsBeforeRun: false
+# BananaGit: versions without known vulnerabilities where a package asks for an older one (pnpm audit --prod is clean).
+# jest-environment-jsdom is a test tool that vanilla-glue lists by mistake. Drop a line once Gitea's own update covers it.
+overrides:
+  "@mcaptcha/vanilla-glue>jest-environment-jsdom": "-"
+  "online-3d-viewer>fflate": ^0.8.3
+  "mermaid>katex": 0.18.7
+  "solid-js>seroval": ^1.6.10
+  "solid-js>seroval-plugins": ^1.6.10
+  "@chevrotain/gast>lodash-es": ^4.18.1
+  "chevrotain>lodash-es": ^4.18.1
+  "@chevrotain/cst-dts-gen>lodash-es": ^4.18.1

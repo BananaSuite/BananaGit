@@ -73,6 +73,26 @@ push tags to the source can run code on the server as root.
 `ALLOWED_SIGNERS` holds the maintainers' lines (`email ssh-ed25519 AAAA…`);
 verify the fingerprints through a second channel.
 
+## Packages newer than Gitea's
+
+This release is based on Gitea 28.5.0 but takes newer versions of a few Go
+packages (`golang.org/x/*`, chi, compress: the versions of Gitea 29.0.0) and
+npm packages, because the ones in 28.5.0 have known vulnerabilities. The next
+sync takes Gitea's own set again.
+
+**DSA SSH keys stop working.** The newer `golang.org/x/crypto` no longer reads
+`ssh-dss` keys, as in Gitea 29. Gitea refused new ones by default (only
+`[ssh.minimum_key_sizes] DSA` or `MINIMUM_KEY_SIZE_CHECK = false` let them in),
+and OpenSSH turned them off years ago. A DSA key
+that someone still has in their settings is left out of `authorized_keys`; all
+other keys keep working. To see whether there are any before you update:
+
+```sql
+SELECT owner_id, name FROM public_key WHERE content LIKE 'ssh-dss %';
+```
+
+Those people need to add another key (`ssh-keygen -t ed25519`).
+
 ## Same as BananaWiki, and different
 
 Same: release tags only, highest that verifies; SSH-signed annotated tags
