@@ -50,4 +50,11 @@ func TestCheckSignedInUser(t *testing.T) {
 
 	ret = CheckSignedInUser(&user_model.User{MustChangePassword: true}, sessImpersonated)
 	assert.False(t, ret.NeedChangePassword)
+
+	// BananaGit: an administrator is not locked out in the place of an account that may not sign in
+	for _, u := range []*user_model.User{{IsActive: false}, {IsActive: true, ProhibitLogin: true}} {
+		ret = CheckSignedInUser(u, sessImpersonated)
+		assert.False(t, ret.NeedActivateAccount)
+		assert.False(t, ret.LoginIsProhibited)
+	}
 }

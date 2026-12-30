@@ -65,9 +65,10 @@ func CheckSignedInUser(doer *user_model.User, sess session.Store) (ret struct {
 	NeedChangePassword  bool
 },
 ) {
-	ret.NeedActivateAccount = !doer.IsActive && setting.Service.RegisterEmailConfirm
-	ret.LoginIsProhibited = !doer.IsActive || doer.ProhibitLogin
 	isImpersonated := sess != nil && context.IsDoerSessionImpersonated(sess)
+	// BananaGit: an administrator can look at a deactivated account too, instead of being locked out in its place
+	ret.NeedActivateAccount = !doer.IsActive && setting.Service.RegisterEmailConfirm && !isImpersonated
+	ret.LoginIsProhibited = (!doer.IsActive || doer.ProhibitLogin) && !isImpersonated
 	ret.NeedChangePassword = doer.MustChangePassword && !isImpersonated && !doer.IsTypeBot()
 	return ret
 }
