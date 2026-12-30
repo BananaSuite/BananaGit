@@ -64,11 +64,11 @@ func LookupAvailable() bool {
 
 // PortalURL is the portal of an SSO source, from its token URL.
 func PortalURL(source *auth_model.Source) (string, error) {
-	tokenURL := bananawiki.TokenURL
-	if cfg, ok := source.Cfg.(*oauth2.Source); ok && cfg.CustomURLMapping != nil && cfg.CustomURLMapping.TokenURL != "" {
-		tokenURL = cfg.CustomURLMapping.TokenURL
+	var custom *oauth2.CustomURLMapping
+	if cfg, ok := source.Cfg.(*oauth2.Source); ok {
+		custom = cfg.CustomURLMapping
 	}
-	return bananawiki.PortalBaseURL(tokenURL)
+	return bananawiki.PortalBaseURL(oauth2.HostingURLs(custom).TokenURL)
 }
 
 func lookupClient(source *auth_model.Source) (*bananawiki.LookupClient, error) {

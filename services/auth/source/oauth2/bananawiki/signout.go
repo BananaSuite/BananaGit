@@ -56,7 +56,7 @@ type SignOutEvent struct {
 
 // SignOutClient talks to the portal with the OAuth2 client credentials of the authentication source.
 type SignOutClient struct {
-	BaseURL      string // the portal, e.g. https://hosting.bananawiki.com
+	BaseURL      string // the portal, e.g. https://hosting.example.org
 	ClientID     string
 	ClientSecret string
 	HTTPClient   *http.Client

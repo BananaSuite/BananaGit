@@ -88,12 +88,13 @@ func init() {
 		}))
 
 	RegisterGothProvider(NewCustomProvider(
-		"bananawiki", "SSO", &CustomURLSettings{
-			AuthURL:    requiredAttribute(bananawiki.AuthURL),
-			TokenURL:   requiredAttribute(bananawiki.TokenURL),
-			ProfileURL: requiredAttribute(bananawiki.ProfileURL),
+		"bananawiki", "SSO", &CustomURLSettings{ // no defaults: everybody has a portal of their own
+			AuthURL:    requiredAttribute(""),
+			TokenURL:   requiredAttribute(""),
+			ProfileURL: requiredAttribute(""),
 		},
 		func(clientID, secret, callbackURL string, custom *CustomURLMapping, scopes []string) (goth.Provider, error) {
+			custom = HostingURLs(custom)
 			return bananawiki.NewCustomisedURL(clientID, secret, callbackURL, custom.AuthURL, custom.TokenURL, custom.ProfileURL, scopes...), nil
 		}))
 

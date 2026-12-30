@@ -203,6 +203,10 @@ func (a *authService) runAddOauth(ctx context.Context, c *cli.Command) error {
 		}
 	}
 
+	if oauth2.MissingHostingURLs(config) { // BananaGit
+		return errors.New("the bananawiki provider needs your portal's addresses: --use-custom-urls true --custom-auth-url https://.../oauth/authorize --custom-token-url https://.../oauth/token --custom-profile-url https://.../oauth/userinfo")
+	}
+
 	return a.createAuthSource(ctx, &auth_model.Source{
 		Type:            auth_model.OAuth2,
 		Name:            c.String("name"),

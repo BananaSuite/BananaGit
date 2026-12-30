@@ -19,7 +19,7 @@ import (
 	"golang.org/x/oauth2"
 )
 
-// Default endpoints of the production portal.
+// Endpoints of the project's own portal, for sources saved without addresses. New sources name their portal.
 const (
 	AuthURL    = "https://hosting.bananawiki.com/oauth/authorize"
 	TokenURL   = "https://hosting.bananawiki.com/oauth/token"
@@ -41,7 +41,7 @@ type Provider struct {
 
 var _ goth.Provider = &Provider{}
 
-// New creates a provider for the production portal.
+// New creates a provider for the project's own portal.
 func New(clientKey, secret, callbackURL string, scopes ...string) *Provider {
 	return NewCustomisedURL(clientKey, secret, callbackURL, AuthURL, TokenURL, ProfileURL, scopes...)
 }

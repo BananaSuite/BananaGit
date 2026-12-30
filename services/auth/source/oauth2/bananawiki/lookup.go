@@ -53,7 +53,7 @@ var ErrLookupRefused = errors.New("bananawiki: the portal refused the account lo
 
 // LookupClient asks the portal for accounts by username or verified email.
 type LookupClient struct {
-	BaseURL    string // the portal, e.g. https://hosting.bananawiki.com
+	BaseURL    string // the portal, e.g. https://hosting.example.org
 	Token      string // portal API token of an administrator, scope accounts:lookup
 	HTTPClient *http.Client
 }

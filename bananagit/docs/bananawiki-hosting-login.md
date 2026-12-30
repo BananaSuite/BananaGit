@@ -8,10 +8,8 @@ passwords, two-step codes and database of BananaWiki Hosting, so people sign
 in with the credentials they use on the portal and BananaGit never sees the
 password.
 
-BananaGit
-adds an OAuth2 provider, **SSO**, to Gitea's authentication
-sources (the code is in `services/auth/source/oauth2/bananawiki/`). Everything
-else is Gitea's own OAuth2 sign-in: account linking, auto-registration and the
+BananaGit adds an OAuth2 provider, **SSO**, to Gitea's authentication sources
+(the code is in `services/auth/source/oauth2/bananawiki/`). Everything else is Gitea's own OAuth2 sign-in: account linking, auto-registration and the
 settings below work as they do for GitHub or GitLab.
 
 What the provider does, following the portal's contract:
@@ -75,20 +73,26 @@ Authentication Source**:
 | OAuth2 Provider | SSO |
 | Client ID (Key) / Client Secret | from step 1 |
 | Icon URL | optional; without it a book icon is shown |
-| Use Custom URLs Instead of Default URLs | checked, with the defaults `https://hosting.bananawiki.com/oauth/authorize`, `/oauth/token` and `/oauth/userinfo`; change them only for a self-hosted portal |
+| Use Custom URLs Instead of Default URLs | checked, with your portal's addresses: `https://<your portal>/oauth/authorize`, `/oauth/token` and `/oauth/userinfo` |
 | Skip local 2FA | unchecked |
 | Additional Scopes | empty |
 | This Authentication Source is Activated | checked |
 
 A source with `/sso/…` in its URLs, from release 1.9.7 of the portal, keeps
-working: the portal still answers there.
+working: the portal still answers there. So does a source saved without
+addresses, before they had to be entered: it uses the BananaWiki project's own
+portal, and its form shows that portal's addresses.
 
 The same from the command line (as the service's user, with the service's
 `app.ini`):
 
 ```sh
 /opt/bananagit/current admin auth add-oauth --config <app.ini> \
-  --name SSO --provider bananawiki --key bwa_... --secret ...
+  --name SSO --provider bananawiki --key bwa_... --secret ... \
+  --use-custom-urls true \
+  --custom-auth-url https://<your portal>/oauth/authorize \
+  --custom-token-url https://<your portal>/oauth/token \
+  --custom-profile-url https://<your portal>/oauth/userinfo
 ```
 
 After a secret rotation on the portal, update it in the admin form or with

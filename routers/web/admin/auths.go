@@ -268,7 +268,7 @@ func NewAuthSourcePost(ctx *context.Context) {
 		}
 	case auth.OAuth2:
 		oauth2Config := parseOAuth2Config(form)
-		if checkBananaWikiSourceName(ctx, oauth2Config, form, tplAuthNew) { // BananaGit
+		if checkBananaWikiSource(ctx, oauth2Config, form, tplAuthNew) { // BananaGit
 			return
 		}
 		config = oauth2Config
@@ -345,6 +345,7 @@ func EditAuthSource(ctx *context.Context) {
 		ctx.ServerError("auth.GetSourceByID", err)
 		return
 	}
+	showBananaWikiURLs(source) // BananaGit
 	ctx.Data["Source"] = source
 	ctx.Data["HasTLS"] = source.HasTLS()
 
@@ -376,6 +377,7 @@ func EditAuthSourcePost(ctx *context.Context) {
 		ctx.ServerError("auth.GetSourceByID", err)
 		return
 	}
+	showBananaWikiURLs(source) // BananaGit
 	ctx.Data["Source"] = source
 	ctx.Data["HasTLS"] = source.HasTLS()
 
@@ -397,7 +399,7 @@ func EditAuthSourcePost(ctx *context.Context) {
 		}
 	case auth.OAuth2:
 		oauth2Config := parseOAuth2Config(form)
-		if checkBananaWikiSourceName(ctx, oauth2Config, form, tplAuthEdit) { // BananaGit
+		if checkBananaWikiSource(ctx, oauth2Config, form, tplAuthEdit) { // BananaGit
 			return
 		}
 		config = oauth2Config
