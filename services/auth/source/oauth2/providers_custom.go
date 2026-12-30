@@ -88,7 +88,7 @@ func init() {
 		}))
 
 	RegisterGothProvider(NewCustomProvider(
-		"bananawiki", "E-PEEL", &CustomURLSettings{
+		"bananawiki", "SSO", &CustomURLSettings{
 			AuthURL:    requiredAttribute(bananawiki.AuthURL),
 			TokenURL:   requiredAttribute(bananawiki.TokenURL),
 			ProfileURL: requiredAttribute(bananawiki.ProfileURL),

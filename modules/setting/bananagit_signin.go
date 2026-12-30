@@ -3,7 +3,7 @@
 
 package setting
 
-// BananaGit: the [bananagit] section. SIGNIN_MODE = hosting makes the E-PEEL OAuth2 source the only
+// BananaGit: the [bananagit] section. SIGNIN_MODE = hosting makes the BananaWiki Hosting OAuth2 source the only
 // way to sign in on the web; WIKI_URL and CHAT_URL are links to the other BananaSuite apps on the home page;
 // ALLOW_ACTING_ADMINS, HOSTING_SKIPS_LOCAL_2FA and PORTAL_LOOKUP_TOKEN belong to the sign-in batch
 // (bananagit/docs/bananawiki-hosting-login.md); IDLE_SIGN_OUT_MINUTES ends web sessions without "Remember this
@@ -12,22 +12,29 @@ package setting
 import (
 	"net/url"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"gitea.dev/modules/log"
 )
 
 const (
 	SignInModeBoth    = "both"    // Gitea's own sign-in methods, as configured in [service] and [openid]
-	SignInModeHosting = "hosting" // only the E-PEEL OAuth2 source
+	SignInModeHosting = "hosting" // only the BananaWiki Hosting OAuth2 source
+
+	defaultSignInName = "SSO"
+	formerSourceName  = "E-PEEL"
+	maxSignInName     = 40
 )
 
 var BananaGit = struct {
 	SignInMode string
+	SignInName string // what signing in with BananaWiki Hosting is called; empty: see HostingSignInName
 	WikiURL    string
 	ChatURL    string
 
 	AllowActingAdmins    bool   // accept sign-ins of hosting administrators acting as an account ("act" in userinfo)
-	HostingSkipsLocal2FA bool   // sign-ins through the E-PEEL source skip BananaGit's own two-step check
+	HostingSkipsLocal2FA bool   // sign-ins through the SSO source skip BananaGit's own two-step check
 	PortalLookupToken    string // portal API token (scope accounts:lookup) for the Account links tool; empty: manual sub only
 	IdleSignOutMinutes   int    // a web session without "Remember this device" ends after this many idle minutes; 0: never
 }{
@@ -46,6 +53,11 @@ func loadBananaGitFrom(rootCfg ConfigProvider) {
 		mode = SignInModeBoth
 	}
 	BananaGit.SignInMode = mode
+	BananaGit.SignInName = strings.TrimSpace(sec.Key("SIGNIN_NAME").String())
+	if name := BananaGit.SignInName; utf8.RuneCountInString(name) > maxSignInName || strings.ContainsFunc(name, unicode.IsControl) {
+		LogStartupProblem(1, log.ERROR, "[bananagit] SIGNIN_NAME must be at most %d characters on one line, it is ignored", maxSignInName)
+		BananaGit.SignInName = ""
+	}
 	BananaGit.WikiURL = bananaGitAppURL(sec, "WIKI_URL")
 	BananaGit.ChatURL = bananaGitAppURL(sec, "CHAT_URL")
 	BananaGit.AllowActingAdmins = sec.Key("ALLOW_ACTING_ADMINS").MustBool(true)
@@ -69,6 +81,19 @@ func loadBananaGitFrom(rootCfg ConfigProvider) {
 	if !Service.DisableRegistration && !Service.AllowOnlyExternalRegistration {
 		LogStartupProblem(1, log.WARN, "[bananagit] SIGNIN_MODE = hosting, but the local sign-up page still creates password accounts: set [service] ALLOW_ONLY_EXTERNAL_REGISTRATION = true")
 	}
+}
+
+// HostingSignInName is what signing in through a BananaWiki Hosting source is called ("Sign in with SSO"): SIGNIN_NAME,
+// or else the source's own name. A source that still has the name suggested before SSO is shown as SSO. It keeps its
+// real name, which is part of the redirect URI registered on the portal.
+func HostingSignInName(sourceName string) string {
+	switch {
+	case BananaGit.SignInName != "":
+		return BananaGit.SignInName
+	case sourceName == formerSourceName:
+		return defaultSignInName
+	}
+	return sourceName
 }
 
 // bananaGitAppURL reads an absolute http(s) URL; anything else is reported and left out.

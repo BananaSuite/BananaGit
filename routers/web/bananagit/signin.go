@@ -10,11 +10,12 @@ import (
 	"gitea.dev/modules/log"
 	"gitea.dev/modules/setting"
 	"gitea.dev/routers/web/auth"
+	"gitea.dev/services/auth/source/oauth2"
 	bananagit_service "gitea.dev/services/bananagit"
 	"gitea.dev/services/context"
 )
 
-// SignIn is what the sign-in related templates use for E-PEEL wording (link account page, Settings →
+// SignIn is what the sign-in related templates use for SSO wording (link account page, Settings →
 // Security → Linked accounts) and the acting banner; it is worked out only when a template asks.
 type SignIn struct {
 	ctx *context.Context
@@ -37,7 +38,7 @@ func (s *SignIn) HostingOnly() bool {
 	return setting.BananaGit.SignInMode == setting.SignInModeHosting
 }
 
-// PendingHosting is the account of the link account page when it comes from E-PEEL, else nil.
+// PendingHosting is the account of the link account page when it comes from SSO, else nil.
 func (s *SignIn) PendingHosting() *PendingLink {
 	data, ok := s.ctx.Session.Get("linkAccountData").(auth.LinkAccountData)
 	if !ok {
@@ -54,7 +55,23 @@ func (s *SignIn) PendingHosting() *PendingLink {
 	return &PendingLink{Username: name, Email: data.GothUser.Email}
 }
 
-// IsHosting reports whether an authentication source is E-PEEL.
+// Label is what a sign-in button calls a provider. Its DisplayName is the name of the source, which its address uses.
+func (s *SignIn) Label(provider oauth2.Provider) string {
+	if provider.Name() == hostingProviderName {
+		return setting.HostingSignInName(provider.DisplayName())
+	}
+	return provider.DisplayName()
+}
+
+// SourceLabel is Label for an authentication source.
+func (s *SignIn) SourceLabel(source *auth_model.Source) string {
+	if bananagit_service.IsHostingSource(source) {
+		return setting.HostingSignInName(source.Name)
+	}
+	return source.Name
+}
+
+// IsHosting reports whether an authentication source is BananaWiki Hosting.
 func (s *SignIn) IsHosting(source *auth_model.Source) bool {
 	return bananagit_service.IsHostingSource(source)
 }

@@ -11,7 +11,7 @@
 						{{$provider := index $.OAuth2Providers $key}}
 						<a class="item" href="{{AppSubUrl}}/user/oauth2/{{$key | PathEscape}}">
 							{{$provider.IconHTML 20}}
-							{{$provider.DisplayName}}
+							{{$.BananaGitSignIn.Label $provider}}
 						</a>
 					{{end}}
 				</div>
@@ -34,7 +34,7 @@
 				</div>
 				<div class="item-main">
 					<span class="item-title" data-tooltip-content="{{$provider}}">
-						{{$loginSource.Name}}
+						{{$.BananaGitSignIn.SourceLabel $loginSource}}
 					</span>
 					{{if $isHosting}}{{$as := $.BananaGitSignIn.LinkedAs $loginSource}}{{if $as}}<span class="flex-text-body">{{ctx.Locale.Tr "bananagit.link.connected_as" $as}}</span>{{end}}{{end}}
 					{{if $loginSource.IsActive}}

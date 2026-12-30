@@ -5,6 +5,7 @@ package setting
 
 import (
 	"os"
+	"strings"
 	"testing"
 
 	"gitea.dev/modules/test"
@@ -127,4 +128,24 @@ func TestBananaGitSignInBatch(t *testing.T) {
 		loadBananaGitTestConfig(t, "[bananagit]\nPORTAL_LOOKUP_TOKEN_URI = file:"+file+"\n")
 		assert.Equal(t, "bwt_from_file", BananaGit.PortalLookupToken)
 	})
+}
+
+func TestHostingSignInName(t *testing.T) {
+	defer test.MockVariableValue(&Service)()
+	defer test.MockVariableValue(&BananaGit)()
+	defer test.MockVariableValue(&StartupProblems, nil)()
+
+	loadBananaGitTestConfig(t, "")
+	assert.Equal(t, "SSO", HostingSignInName("SSO"))
+	assert.Equal(t, "SSO", HostingSignInName("E-PEEL"), "a source from before keeps its name and redirect URI, not its label")
+	assert.Equal(t, "Officina", HostingSignInName("Officina"), "a name the administrator gave stays")
+
+	loadBananaGitTestConfig(t, "[bananagit]\nSIGNIN_NAME = E-PEEL\n")
+	assert.Equal(t, "E-PEEL", HostingSignInName("E-PEEL"))
+	assert.Equal(t, "E-PEEL", HostingSignInName("SSO"))
+	assert.Empty(t, StartupProblems)
+
+	loadBananaGitTestConfig(t, "[bananagit]\nSIGNIN_NAME = "+strings.Repeat("x", 41)+"\n")
+	assert.Equal(t, "SSO", HostingSignInName("SSO"))
+	assert.Len(t, StartupProblems, 1)
 }

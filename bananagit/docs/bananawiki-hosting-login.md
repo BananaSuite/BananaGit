@@ -1,16 +1,15 @@
-# Signing in with E-PEEL
+# Signing in with SSO
 
 BananaGit can let people sign in with their BananaWiki Hosting account.
-Signing in this way is called **E-PEEL**, short for Electronic Pass for Entry,
-Enrolment and Login. E-PEEL is the portal's single sign-on (SSO) service.
-Using it is optional: nothing changes until you add the
+Signing in this way is called **SSO** (single sign-on). It is the portal's
+OAuth 2.0 sign-in. Using it is optional: nothing changes until you add the
 source below. It has no accounts of its own: it works with the accounts,
 passwords, two-step codes and database of BananaWiki Hosting, so people sign
 in with the credentials they use on the portal and BananaGit never sees the
 password.
 
 BananaGit
-adds an OAuth2 provider, **E-PEEL**, to Gitea's authentication
+adds an OAuth2 provider, **SSO**, to Gitea's authentication
 sources (the code is in `services/auth/source/oauth2/bananawiki/`). Everything
 else is Gitea's own OAuth2 sign-in: account linking, auto-registration and the
 settings below work as they do for GitHub or GitLab.
@@ -39,18 +38,26 @@ https://<your BananaGit>/user/oauth2/<authentication name>/callback
 
 * `<your BananaGit>` is Gitea's `ROOT_URL` (with its sub-path, if any).
 * `<authentication name>` is the name you give the source in step 2:
-  `E-PEEL` unless you change it. It also appears on the sign-in button
-  ("Sign in with E-PEEL").
+  `SSO` unless you change it. It also appears on the sign-in button
+  ("Sign in with SSO").
 * The portal compares redirect URIs exactly: same letter case, no trailing
   slash. Once you type the name in step 2, the admin form shows the exact URI
   under "Tips".
-* Under a button that reads "Sign in with E-PEEL", BananaGit shows what the
-  name stands for. A source with another name has no such line.
-* A source added while the suggested name was `BananaWiki` keeps that name
-  and keeps working: its button still reads "Sign in with BananaWiki". To
-  switch it, first add `https://<your BananaGit>/user/oauth2/E-PEEL/callback`
-  to the app's redirect URIs on the portal, then rename the source to
-  `E-PEEL`. Account links are stored by the source's id, not its name.
+
+**What the button says.** The button shows the authentication name. A source
+that still has the former default name `E-PEEL` is shown as `SSO`; its real
+name, and with it the redirect URI, stays the same, so nothing has to change on
+the portal. To use any other wording without touching the source:
+
+```ini
+[bananagit]
+SIGNIN_NAME = E-PEEL ; "Sign in with E-PEEL"
+```
+
+To rename the source itself, first add
+`https://<your BananaGit>/user/oauth2/<new name>/callback` to the app's
+redirect URIs on the portal, then change the authentication name. Account links
+are stored by the source's id, not its name.
 
 Copy the client ID (`bwa_…`) and the client secret; the secret is shown only
 once. Until a hosting administrator has reviewed the app, only its owner and
@@ -64,28 +71,24 @@ Authentication Source**:
 | Field | Value |
 | --- | --- |
 | Authentication Type | OAuth2 |
-| Authentication Name | `E-PEEL` (the name used in the redirect URI; filled in when you pick the provider). Only letters, digits, `.`, `-` and `_` are accepted: a name that needs escaping, such as `E-PEEL Auth`, would give a redirect URI the portal refuses |
-| OAuth2 Provider | E-PEEL |
+| Authentication Name | `SSO` (the name used in the redirect URI; filled in when you pick the provider). Only letters, digits, `.`, `-` and `_` are accepted: a name that needs escaping, such as `SSO Auth`, would give a redirect URI the portal refuses |
+| OAuth2 Provider | SSO |
 | Client ID (Key) / Client Secret | from step 1 |
 | Icon URL | optional; without it a book icon is shown |
-| Use Custom URLs Instead of Default URLs | checked, with the defaults `https://hosting.bananawiki.com/sso/authorize`, `/sso/token` and `/sso/userinfo`; change them only for a self-hosted portal |
+| Use Custom URLs Instead of Default URLs | checked, with the defaults `https://hosting.bananawiki.com/oauth/authorize`, `/oauth/token` and `/oauth/userinfo`; change them only for a self-hosted portal |
 | Skip local 2FA | unchecked |
 | Additional Scopes | empty |
 | This Authentication Source is Activated | checked |
 
-A source added before the portal's OAuth was renamed to SSO has `/oauth/…` in
-its URLs. The portal still answers there, so there is nothing to change; you
-can edit the source to `/sso/…` once the portal is updated. A self-hosted
-portal that has not been updated yet has only the `/oauth/…` addresses. The
-"OAuth2" in BananaGit's own forms and in the redirect URI is Gitea's name for
-this kind of source and stays.
+A source with `/sso/…` in its URLs, from release 1.9.7 of the portal, keeps
+working: the portal still answers there.
 
 The same from the command line (as the service's user, with the service's
 `app.ini`):
 
 ```sh
 /opt/bananagit/current admin auth add-oauth --config <app.ini> \
-  --name E-PEEL --provider bananawiki --key bwa_... --secret ...
+  --name SSO --provider bananawiki --key bwa_... --secret ...
 ```
 
 After a secret rotation on the portal, update it in the admin form or with
@@ -115,7 +118,7 @@ with the exact `SIGNIN_MODE = hosting` step. From there an administrator can:
 * link from a pasted list, one `local_username,hosting_username` (or
   `local_username,hosting_sub`) per line, at most 500 lines;
 * unlink a user (not an account that was created by signing in with
-  E-PEEL: that link is its only way in).
+  SSO: that link is its only way in).
 
 Every run shows a preview first: *will link*, *already linked*, *conflict*
 (hosting account linked to someone else, user linked to another hosting
@@ -137,12 +140,12 @@ PORTAL_LOOKUP_TOKEN = ...
 ; PORTAL_LOOKUP_TOKEN_URI = file:/etc/bananagit/portal-lookup-token
 ```
 
-The portal's address comes from the token URL of the E-PEEL
+The portal's address comes from the token URL of the SSO
 source. Without a token the page only accepts account ids (`sub`) typed in.
 
 ### Two-step codes
 
-Sign-ins through the E-PEEL source do not ask for BananaGit's own
+Sign-ins through the SSO source do not ask for BananaGit's own
 two-step code: the portal asks for its own. Password sign-ins still ask.
 `[bananagit] HOSTING_SKIPS_LOCAL_2FA = false` keeps asking after hosting
 sign-ins too. Linking an existing account on the link-account page always asks
@@ -173,18 +176,18 @@ BananaWiki Hosting, its wikis, BananaChat and BananaGit sign in and out
 together when they share the portal:
 
 * **Stay signed in** is chosen once, on the portal's sign-in page. A
-  E-PEEL sign-in that asked to stay signed in (the portal's
+  SSO sign-in that asked to stay signed in (the portal's
   `keep_signed_in` claim) gets BananaGit's own "Remember this device" cookie
   (`[security] LOGIN_REMEMBER_DAYS`); any other ends with the browser.
   Password sign-ins keep Gitea's own "Remember this device" box.
-* **Signing out of BananaGit** signs an account linked to E-PEEL
-  out of everything: BananaGit asks the portal (`POST /sso/signout`, with the
+* **Signing out of BananaGit** signs an account linked to SSO
+  out of everything: BananaGit asks the portal (`POST /oauth/signout`, with the
   source's client id and secret), which ends the account's portal sessions and
   tells every wiki and app it signed in to.
 * **Signing out of the portal, a wiki or BananaChat** reaches BananaGit through
   the portal's list of sign-outs, which the cron task *Apply sign-outs from
-  E-PEEL* (`bananagit_hosting_signouts`, every minute) reads with
-  the same credentials. The account's sessions that started through E-PEEL
+  SSO* (`bananagit_hosting_signouts`, every minute) reads with
+  the same credentials. The account's sessions that started through SSO
   before the sign-out end at their next request, and its "Remember this
   device" cookies stop working, along with the sessions those cookies
   restored after the browser was closed. Sessions started with a BananaGit
@@ -211,7 +214,7 @@ everything it uses.
 ### Signing out after inactivity (shared and public computers)
 
 A web session without "Remember this device" (a password sign-in with the box
-unticked, or an E-PEEL sign-in without **Stay signed in**) ends
+unticked, or an SSO sign-in without **Stay signed in**) ends
 after 10 minutes nobody uses it, as on the portal, the wikis and BananaChat:
 
 ```ini
@@ -233,7 +236,7 @@ IDLE_SIGN_OUT_MINUTES = 10 ; 0: never
   affected. The sign-in page says under "Remember this device" what leaving it
   unticked means.
 
-## 3. Optional: E-PEEL as the only way in
+## 3. Optional: SSO as the only way in
 
 ### SIGNIN_MODE = hosting
 
@@ -266,7 +269,7 @@ off:
 * OpenID sign-in and sign-up (`[openid] ENABLE_OPENID_SIGNIN`,
   `ENABLE_OPENID_SIGNUP`);
 * the automatic redirect (`ENABLE_AUTO_OAUTH2_REDIRECT`): the sign-in page
-  and the home page show a "Sign in with E-PEEL" button.
+  and the home page show a "Sign in with SSO" button.
 
 It does not touch Git: SSH keys and access tokens over HTTPS work as before.
 Git with a password over HTTPS follows `[service] ENABLE_BASIC_AUTHENTICATION`
@@ -274,7 +277,7 @@ as usual (see the strict option below). Any other active OAuth2 source still
 shows its own button, so do not add one.
 
 At startup BananaGit warns in the log, and on the admin dashboard, when there
-is no active E-PEEL source, or when the local sign-up page is
+is no active SSO source, or when the local sign-up page is
 still open.
 
 #### Accounts by administrators only
@@ -283,7 +286,7 @@ With `[service] DISABLE_REGISTRATION = true`, a portal account alone does not
 get anyone in. An administrator creates the BananaGit account (**Site
 Administration → Identity & Access → User Accounts → Create User Account**)
 and gives its user name and password to the person. They choose "Sign in
-with E-PEEL", sign in to the portal, and on the page that follows connect
+with SSO", sign in to the portal, and on the page that follows connect
 that account with the user name and password (and its two-factor code). From
 then on the portal sign-in takes them straight in. The "Create a new account"
 tab only says that registration is disabled.
@@ -351,7 +354,7 @@ switching:
 
 1. Sign in as an administrator with your password and link your account to
    your portal account (Settings → Security → Manage Linked Accounts → Link
-   Account → E-PEEL). Check that you can sign in through the portal.
+   Account → SSO). Check that you can sign in through the portal.
 2. Keep a way back that does not depend on the portal (it can be down, the
    app secret can be rotated, the app can be suspended):
    * a passkey on a local administrator account, if passkeys stay enabled

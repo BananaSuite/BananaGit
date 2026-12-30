@@ -1,9 +1,10 @@
 <div id="external-login-navigator" class="tw-py-1 tw-flex tw-flex-col tw-gap-3">
 	{{range $provider := .OAuth2Providers}}
+		{{$label := ctx.RootData.BananaGitSignIn.Label $provider}}{{/* BananaGit: the name of the source is its address */}}
 		<a class="ui button external-login-link tw-gap-3" data-require-appurl-check="true" rel="nofollow" href="{{AppSubUrl}}/user/oauth2/{{$provider.DisplayName | PathEscape}}">
-			{{$provider.IconHTML 24}} {{ctx.Locale.Tr "sign_in_with_provider" $provider.DisplayName}}
+			{{$provider.IconHTML 24}} {{ctx.Locale.Tr "sign_in_with_provider" $label}}
 		</a>
-		{{if eq $provider.Name "bananawiki"}}{{template "bananagit/signin_long_name" $provider.DisplayName}}{{end}}{{/* BananaGit */}}
+		{{if eq $provider.Name "bananawiki"}}{{template "bananagit/signin_hint" $label}}{{end}}{{/* BananaGit */}}
 	{{end}}
 	{{if .EnableOpenIDSignIn}}
 		<a class="ui button external-login-link tw-gap-3" data-require-appurl-check="true" rel="nofollow" href="{{AppSubUrl}}/user/login/openid">

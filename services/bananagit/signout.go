@@ -37,13 +37,13 @@ import (
 
 // One sign-in and one sign-out for the suite (BananaWiki Hosting, its wikis, BananaChat, BananaGit):
 //
-//   - "Keep me signed in" is chosen once, on the portal: an E-PEEL sign-in that asked to stay
+//   - "Keep me signed in" is chosen once, on the portal: an SSO sign-in that asked to stay
 //     signed in gets BananaGit's own "Remember this device" cookie (LogInRememberDays), any other one a session
 //     that ends with the browser, as before.
-//   - Signing out of BananaGit asks the portal to sign the account out everywhere (POST /sso/signout).
+//   - Signing out of BananaGit asks the portal to sign the account out everywhere (POST /oauth/signout).
 //   - Signing out of the portal, a wiki or another app reaches BananaGit through the portal's list of
 //     sign-outs, read every minute by the cron task "bananagit_hosting_signouts": the sessions of the linked
-//     account that started through E-PEEL before the sign-out end at their next request, and its
+//     account that started through SSO before the sign-out end at their next request, and its
 //     "Remember this device" cookies stop working.
 //   - A deleted portal account (reason "deleted") also loses its link: the BananaGit user stays, as an ordinary
 //     user. When the hosting administrator chose to delete the accounts in the wikis and apps too
@@ -53,7 +53,7 @@ import (
 //     Only a link not made or used after the event is touched (linkNewerThan): a portal restored from an older
 //     backup sends its events again, and they must not reach an account linked since.
 const (
-	// KeyHostingSignedInAt is the session key holding when an E-PEEL sign-in happened (Unix seconds).
+	// KeyHostingSignedInAt is the session key holding when an SSO sign-in happened (Unix seconds).
 	KeyHostingSignedInAt = "bananagit_hosting_signed_in_at"
 	// settingSignedOutAt is the user setting holding the latest portal sign-out of the account (Unix seconds).
 	settingSignedOutAt = "bananagit.hosting_signed_out_at"
@@ -73,21 +73,18 @@ func signOutClient(source *auth_model.Source) (*bananawiki.SignOutClient, error)
 	if err != nil {
 		return nil, err
 	}
-	return &bananawiki.SignOutClient{
-		BaseURL: base, Path: bananawiki.PortalPath(portalTokenURL(source)),
-		ClientID: cfg.ClientID, ClientSecret: cfg.ClientSecret,
-	}, nil
+	return &bananawiki.SignOutClient{BaseURL: base, ClientID: cfg.ClientID, ClientSecret: cfg.ClientSecret}, nil
 }
 
 // AfterHostingSignIn runs once an OAuth2 sign-in of an existing account has its new session
-// (handleOAuth2SignIn): it marks an E-PEEL session for the sign-out check and, when the portal
+// (handleOAuth2SignIn): it marks an SSO session for the sign-out check and, when the portal
 // sign-in asked to stay signed in, gives the browser the "Remember this device" cookie. Never while acting.
 func AfterHostingSignIn(ctx *context.Context, source *auth_model.Source, u *user_model.User, gothUser goth.User, acting *bananagit_module.Acting) {
 	if !IsHostingSource(source) {
 		return
 	}
 	if err := ctx.Session.Set(KeyHostingSignedInAt, time.Now().Unix()); err != nil {
-		log.Error("BananaGit: marking the E-PEEL session of %s: %v", u.Name, err)
+		log.Error("BananaGit: marking the SSO session of %s: %v", u.Name, err)
 	}
 	if acting != nil || !bananawiki.KeepSignedIn(gothUser.RawData) {
 		return
@@ -101,7 +98,7 @@ func AfterHostingSignIn(ctx *context.Context, source *auth_model.Source, u *user
 }
 
 // AfterRememberedSignIn runs once "Remember this device" restored a session (autoSignIn). The new session of an
-// account linked to E-PEEL gets the mark of the sign-in it continues: without it a portal sign-out would only stop
+// account linked to SSO gets the mark of the sign-in it continues: without it a portal sign-out would only stop
 // the cookie from working and leave this session open. tokenExpires is the expiry of the cookie that was used, which
 // tells when it was given out: before any sign-out meant for this device, applied already or not.
 func AfterRememberedSignIn(ctx *context.Context, u *user_model.User, tokenExpires timeutil.TimeStamp) {
@@ -137,7 +134,7 @@ func FromOtherSite(req *http.Request) bool {
 	return site == "cross-site" || site == "same-site"
 }
 
-// SignOutEverywhere runs when u signs out of BananaGit (the sign-out route): an account linked to E-PEEL
+// SignOutEverywhere runs when u signs out of BananaGit (the sign-out route): an account linked to SSO
 // is signed out of the whole suite. Best effort and in the background: signing out never waits for
 // the portal. Someone acting as the account only leaves.
 func SignOutEverywhere(ctx *context.Context, u *user_model.User) {
@@ -177,7 +174,7 @@ func signedOutAt(ctx stdctx.Context, uid int64) int64 {
 	return at
 }
 
-// SignOutGuard runs on every web request after authentication: a session that started through E-PEEL
+// SignOutGuard runs on every web request after authentication: a session that started through SSO
 // ends when the portal signed the account out after it started.
 func SignOutGuard(ctx *context.Context) {
 	if ctx.Doer == nil || ctx.Session == nil {
@@ -303,7 +300,7 @@ func deletedAccount(ctx stdctx.Context, source *auth_model.Source, event bananaw
 	return nil
 }
 
-// ApplySignOuts reads the portal's sign-outs for the E-PEEL source and carries them out (the cron
+// ApplySignOuts reads the portal's sign-outs for the SSO source and carries them out (the cron
 // task "bananagit_hosting_signouts"). A portal without the list (an older release) is left alone.
 func ApplySignOuts(ctx stdctx.Context) error {
 	source, err := HostingSource(ctx)
@@ -327,7 +324,7 @@ func ApplySignOuts(ctx stdctx.Context) error {
 			return nil
 		}
 		if err != nil {
-			return fmt.Errorf("reading the sign-outs of E-PEEL: %w", err)
+			return fmt.Errorf("reading the sign-outs of SSO: %w", err)
 		}
 		if latest >= 0 && latest < cursor {
 			// The portal was restored from an older backup and its ids start over; reading them again only
@@ -362,7 +359,7 @@ func ApplySignOuts(ctx stdctx.Context) error {
 		}
 	}
 	if ended > 0 {
-		log.Info("BananaGit: E-PEEL signed %d account(s) out", ended)
+		log.Info("BananaGit: SSO signed %d account(s) out", ended)
 	}
 	return nil
 }

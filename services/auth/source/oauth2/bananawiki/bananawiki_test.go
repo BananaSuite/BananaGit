@@ -41,8 +41,8 @@ type fakePortal struct {
 func newFakePortal(t *testing.T) *fakePortal {
 	fp := &fakePortal{t: t, profileCode: http.StatusOK}
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /sso/token", fp.token)
-	mux.HandleFunc("GET /sso/userinfo", fp.userinfo)
+	mux.HandleFunc("POST /oauth/token", fp.token)
+	mux.HandleFunc("GET /oauth/userinfo", fp.userinfo)
 	fp.server = httptest.NewServer(mux)
 	t.Cleanup(fp.server.Close)
 	return fp
@@ -50,7 +50,7 @@ func newFakePortal(t *testing.T) *fakePortal {
 
 func (fp *fakePortal) provider(scopes ...string) *Provider {
 	u := fp.server.URL
-	return NewCustomisedURL(testClientID, testSecret, testCallback, u+"/sso/authorize", u+"/sso/token", u+"/sso/userinfo", scopes...)
+	return NewCustomisedURL(testClientID, testSecret, testCallback, u+"/oauth/authorize", u+"/oauth/token", u+"/oauth/userinfo", scopes...)
 }
 
 func (fp *fakePortal) token(w http.ResponseWriter, r *http.Request) {
@@ -98,7 +98,7 @@ func beginAuth(t *testing.T, p *Provider, state string) *Session {
 }
 
 func TestBeginAuth(t *testing.T) {
-	p := NewCustomisedURL(testClientID, testSecret, testCallback, "https://portal.example/sso/authorize", "https://portal.example/sso/token", "https://portal.example/sso/userinfo", "email", "extra", "profile", "extra", "")
+	p := NewCustomisedURL(testClientID, testSecret, testCallback, "https://portal.example/oauth/authorize", "https://portal.example/oauth/token", "https://portal.example/oauth/userinfo", "email", "extra", "profile", "extra", "")
 	s := beginAuth(t, p, "state-xyz")
 
 	authURL, err := s.GetAuthURL()
@@ -106,7 +106,7 @@ func TestBeginAuth(t *testing.T) {
 	u, err := url.Parse(authURL)
 	require.NoError(t, err)
 	assert.Equal(t, "portal.example", u.Host)
-	assert.Equal(t, "/sso/authorize", u.Path)
+	assert.Equal(t, "/oauth/authorize", u.Path)
 
 	q := u.Query()
 	assert.Equal(t, "code", q.Get("response_type"))

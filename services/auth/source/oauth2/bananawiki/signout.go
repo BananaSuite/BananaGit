@@ -18,10 +18,10 @@ import (
 )
 
 // One sign-in and one sign-out for the suite: the portal's "Keep me signed in" claim, its back-channel sign-out
-// (POST /sso/signout) and the list of sign-outs every wiki and app fetches (GET /sso/signouts).
+// (POST /oauth/signout) and the list of sign-outs every wiki and app fetches (GET /oauth/signouts).
 const (
-	signOutEndpoint  = "/signout"
-	signOutsEndpoint = "/signouts"
+	SignOutPath  = "/oauth/signout"
+	SignOutsPath = "/oauth/signouts"
 
 	maxSignOutsResponse = 1 << 20
 	signOutTimeout      = 10 * time.Second
@@ -56,7 +56,6 @@ type SignOutEvent struct {
 // SignOutClient talks to the portal with the OAuth2 client credentials of the authentication source.
 type SignOutClient struct {
 	BaseURL      string // the portal, e.g. https://hosting.bananawiki.com
-	Path         string // where its endpoints are (PortalPath); empty: SSOPath
 	ClientID     string
 	ClientSecret string
 	HTTPClient   *http.Client
@@ -73,14 +72,6 @@ func (c *SignOutClient) client() *http.Client {
 	}
 }
 
-func (c *SignOutClient) endpoint(name string) string {
-	path := c.Path
-	if path == "" {
-		path = SSOPath
-	}
-	return c.BaseURL + path + name
-}
-
 func (c *SignOutClient) do(req *http.Request) (*http.Response, error) {
 	req.SetBasicAuth(c.ClientID, c.ClientSecret)
 	req.Header.Set("Accept", "application/json")
@@ -93,7 +84,7 @@ func (c *SignOutClient) SignOutEverywhere(ctx context.Context, accountID string)
 		return errors.New("bananawiki: no portal account to sign out")
 	}
 	form := url.Values{"account_id": {accountID}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.endpoint(signOutEndpoint), strings.NewReader(form.Encode()))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+SignOutPath, strings.NewReader(form.Encode()))
 	if err != nil {
 		return err
 	}
@@ -132,7 +123,7 @@ func parsePortalTime(value string) (time.Time, error) {
 // Fetch returns the sign-outs after the event id after, oldest first, the newest id the portal has for this
 // client (-1 when it does not say) and whether more follow. An event that is not well formed refuses the page.
 func (c *SignOutClient) Fetch(ctx context.Context, after int64) (events []SignOutEvent, latest int64, more bool, err error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.endpoint(signOutsEndpoint)+"?after="+strconv.FormatInt(after, 10), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.BaseURL+SignOutsPath+"?after="+strconv.FormatInt(after, 10), nil)
 	if err != nil {
 		return nil, -1, false, err
 	}

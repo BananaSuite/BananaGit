@@ -21,13 +21,12 @@ import (
 func TestPortalBaseURL(t *testing.T) {
 	for in, want := range map[string]string{
 		TokenURL:                                    "https://hosting.bananawiki.com",
-		"http://portal:8000/sso/token":              "http://portal:8000",
 		"http://portal:8000/oauth/token":            "http://portal:8000",
-		"https://example.org/hosting/sso/token/":    "https://example.org/hosting",
+		"http://portal:8000/sso/token":              "http://portal:8000", // as release 1.9.7 of the portal had it
+		"https://example.org/sso/oauth/token":       "https://example.org/sso",
 		"https://example.org/hosting/oauth/token/":  "https://example.org/hosting",
 		"https://example.org/something/else/token":  "https://example.org/something/else/token",
 		"https://example.org/oauth/other/oauth/abc": "https://example.org",
-		"https://example.org/sso/other/sso/abc":     "https://example.org",
 	} {
 		got, err := PortalBaseURL(in)
 		require.NoError(t, err, in)
@@ -36,19 +35,6 @@ func TestPortalBaseURL(t *testing.T) {
 	for _, in := range []string{"", "ftp://x/oauth/token", "https://u:p@x/oauth/token", "/oauth/token"} {
 		_, err := PortalBaseURL(in)
 		assert.Error(t, err, in)
-	}
-}
-
-func TestPortalPath(t *testing.T) {
-	for in, want := range map[string]string{
-		TokenURL:                                      "/sso",
-		"http://portal:8000/sso/token":                "/sso",
-		"http://portal:8000/oauth/token":              "/oauth", // a source added before the rename to SSO
-		"https://example.org/hosting/oauth/token/":    "/oauth",
-		"https://example.org/oauth/hosting/sso/token": "/sso",
-		"https://example.org/something/else/token":    "/sso",
-	} {
-		assert.Equal(t, want, PortalPath(in), in)
 	}
 }
 

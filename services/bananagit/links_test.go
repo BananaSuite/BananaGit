@@ -102,7 +102,7 @@ func TestAccountLinks(t *testing.T) {
 		{"sub": "acct-user8", "username": "user8", "status": "pending"},
 		{"sub": "acct-user10", "username": "user10", "status": "active"},
 	}
-	source := addHostingSource(t, fp.srv.URL+"/sso/token")
+	source := addHostingSource(t, fp.srv.URL+"/oauth/token")
 	ctx := t.Context()
 	found, err := HostingSource(ctx)
 	require.NoError(t, err)

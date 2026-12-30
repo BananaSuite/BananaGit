@@ -35,7 +35,7 @@ func actingRaw(expires time.Time) map[string]any {
 func TestActingSignIn(t *testing.T) {
 	require.NoError(t, unittest.PrepareTestDatabase())
 	defer test.MockVariableValue(&setting.BananaGit)()
-	source := addHostingSource(t, "https://portal.example/sso/token")
+	source := addHostingSource(t, "https://portal.example/oauth/token")
 	user2 := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 2})
 	admin := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 1})
 	user24 := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: 24}) // has two-step codes
@@ -114,7 +114,7 @@ func TestSkipsLocal2FA(t *testing.T) {
 	other := &auth_model.Source{Type: auth_model.OAuth2, Cfg: &oauth2.Source{Provider: "gitea"}}
 	setting.BananaGit.HostingSkipsLocal2FA = true
 	assert.True(t, SkipsLocal2FA(hosting))
-	assert.False(t, SkipsLocal2FA(other), "only E-PEEL sign-ins")
+	assert.False(t, SkipsLocal2FA(other), "only SSO sign-ins")
 	assert.False(t, SkipsLocal2FA(&auth_model.Source{Type: auth_model.PAM}), "never password sign-ins")
 	assert.False(t, SkipsLocal2FA(nil))
 	setting.BananaGit.HostingSkipsLocal2FA = false
