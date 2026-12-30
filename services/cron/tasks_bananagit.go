@@ -5,20 +5,29 @@ package cron
 
 import (
 	"context"
+	"sync/atomic"
 
 	user_model "gitea.dev/models/user"
+	"gitea.dev/modules/log"
 	bananagit_service "gitea.dev/services/bananagit"
 )
 
-// registerBananaGitHostingSignOuts reads the portal's sign-outs every minute, so signing out of the
-// portal, a wiki or BananaChat ends the BananaGit sessions of the same person (services/bananagit/signout.go).
-// It does nothing without an SSO authentication source.
+// registerBananaGitHostingSignOuts reads the portal's sign-outs every few seconds, so signing out of the portal, a
+// wiki or BananaChat ends the BananaGit sessions of the same person (services/bananagit/signout.go). It does nothing
+// without an authentication source for BananaWiki Hosting. While the portal cannot be reached only the first run
+// fails: every failed run of a task is a system notice.
 func registerBananaGitHostingSignOuts() {
+	var failing atomic.Bool
 	RegisterTaskFatal("bananagit_hosting_signouts", &BaseConfig{
 		Enabled:    true,
 		RunAtStart: true,
-		Schedule:   "@every 1m",
+		Schedule:   "@every 5s",
 	}, func(ctx context.Context, _ *user_model.User, _ *BaseConfig) error {
-		return bananagit_service.ApplySignOuts(ctx)
+		err := bananagit_service.ApplySignOuts(ctx)
+		if failing.Swap(err != nil) && err != nil {
+			log.Debug("BananaGit: %v", err)
+			return nil
+		}
+		return err
 	})
 }

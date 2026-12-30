@@ -22,6 +22,7 @@ import (
 const (
 	SignOutPath  = "/oauth/signout"
 	SignOutsPath = "/oauth/signouts"
+	UnlinkPath   = "/oauth/unlink"
 
 	maxSignOutsResponse = 1 << 20
 	signOutTimeout      = 10 * time.Second
@@ -80,11 +81,21 @@ func (c *SignOutClient) do(req *http.Request) (*http.Response, error) {
 
 // SignOutEverywhere asks the portal to sign the account out of the whole suite: the portal, its wikis and apps.
 func (c *SignOutClient) SignOutEverywhere(ctx context.Context, accountID string) error {
+	return c.post(ctx, SignOutPath, accountID)
+}
+
+// Disconnected tells the portal that the account was disconnected here: it forgets the consent and no longer lists
+// this app as connected. A portal from before release 1.9.8 answers 403.
+func (c *SignOutClient) Disconnected(ctx context.Context, accountID string) error {
+	return c.post(ctx, UnlinkPath, accountID)
+}
+
+func (c *SignOutClient) post(ctx context.Context, path, accountID string) error {
 	if accountID == "" || len(accountID) > maxAccountID {
-		return errors.New("bananawiki: no portal account to sign out")
+		return errors.New("bananawiki: no portal account")
 	}
 	form := url.Values{"account_id": {accountID}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+SignOutPath, strings.NewReader(form.Encode()))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+path, strings.NewReader(form.Encode()))
 	if err != nil {
 		return err
 	}
@@ -96,7 +107,7 @@ func (c *SignOutClient) SignOutEverywhere(ctx context.Context, accountID string)
 	defer resp.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("bananawiki: the portal answered %d to the sign-out", resp.StatusCode)
+		return fmt.Errorf("bananawiki: the portal answered %d to %s", resp.StatusCode, path)
 	}
 	return nil
 }

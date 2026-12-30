@@ -176,7 +176,7 @@ BananaWiki Hosting, its wikis, BananaChat and BananaGit sign in and out
 together when they share the portal:
 
 * **Stay signed in** is chosen once, on the portal's sign-in page. A
-  SSO sign-in that asked to stay signed in (the portal's
+  sign-in through it that asked to stay signed in (the portal's
   `keep_signed_in` claim) gets BananaGit's own "Remember this device" cookie
   (`[security] LOGIN_REMEMBER_DAYS`); any other ends with the browser.
   Password sign-ins keep Gitea's own "Remember this device" box.
@@ -186,14 +186,20 @@ together when they share the portal:
   tells every wiki and app it signed in to.
 * **Signing out of the portal, a wiki or BananaChat** reaches BananaGit through
   the portal's list of sign-outs, which the cron task *Apply sign-outs from
-  SSO* (`bananagit_hosting_signouts`, every minute) reads with
-  the same credentials. The account's sessions that started through SSO
-  before the sign-out end at their next request, and its "Remember this
-  device" cookies stop working, along with the sessions those cookies
-  restored after the browser was closed. Sessions started with a BananaGit
-  password are BananaGit's own business and stay, as on the wikis.
+  BananaWiki Hosting* (`bananagit_hosting_signouts`, every 5 seconds) reads with
+  the same credentials. The sessions of the connected account that started
+  before the sign-out end at their next request, also those started with a
+  BananaGit password, and its "Remember this device" cookies stop working.
+* **Removing BananaGit's access** on the portal (**Your account → Connected
+  wikis and apps**) signs the account out here in the same way.
+* **Disconnecting** the account here (**Settings → Security**, or an
+  administrator under **Account links**) withdraws the consent on the portal
+  and ends the account's sessions on other devices.
+* **Impersonating somebody** (**Site Administration → a user → Impersonate**)
+  happens in the administrator's own session: only the administrator's sign-out
+  ends it, not the impersonated user's.
 * **Deleting the portal account** reaches BananaGit the same way, and the
-  BananaGit user loses its link within a minute (reason `deleted`): it stays as
+  BananaGit user loses its link within seconds (reason `deleted`): it stays as
   an ordinary user, signing in with its BananaGit password if it has one. When
   the hosting administrator chose to delete the accounts in the wikis and apps
   too (reason `deleted_everywhere`), the user is deleted the way the site

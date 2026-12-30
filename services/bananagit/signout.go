@@ -22,6 +22,7 @@ import (
 	bananagit_module "gitea.dev/modules/bananagit"
 	"gitea.dev/modules/graceful"
 	"gitea.dev/modules/log"
+	"gitea.dev/modules/session"
 	"gitea.dev/modules/setting"
 	"gitea.dev/modules/timeutil"
 	"gitea.dev/modules/web/middleware"
@@ -42,9 +43,12 @@ import (
 //     that ends with the browser, as before.
 //   - Signing out of BananaGit asks the portal to sign the account out everywhere (POST /oauth/signout).
 //   - Signing out of the portal, a wiki or another app reaches BananaGit through the portal's list of
-//     sign-outs, read every minute by the cron task "bananagit_hosting_signouts": the sessions of the linked
-//     account that started through SSO before the sign-out end at their next request, and its
-//     "Remember this device" cookies stop working.
+//     sign-outs, read every few seconds by the cron task "bananagit_hosting_signouts": the sessions of the linked
+//     account that started before the sign-out end at their next request, whether the portal or a password
+//     started them, and its "Remember this device" cookies stop working. A session in which an administrator
+//     impersonates somebody is the administrator's: only the administrator's own sign-out ends it.
+//   - Disconnecting the account here (its own settings, Account links) withdraws the consent on the portal and
+//     ends the account's other sessions.
 //   - A deleted portal account (reason "deleted") also loses its link: the BananaGit user stays, as an ordinary
 //     user. When the hosting administrator chose to delete the accounts in the wikis and apps too
 //     ("deleted_everywhere"), the user is deleted the way an administrator deletes one without purging: what it
@@ -53,8 +57,10 @@ import (
 //     Only a link not made or used after the event is touched (linkNewerThan): a portal restored from an older
 //     backup sends its events again, and they must not reach an account linked since.
 const (
-	// KeyHostingSignedInAt is the session key holding when an SSO sign-in happened (Unix seconds).
-	KeyHostingSignedInAt = "bananagit_hosting_signed_in_at"
+	// KeySignedInAt is the session key holding when its sign-in happened (Unix seconds), and keySignedInUID whose
+	// it was: a session somebody else signs in to starts over.
+	KeySignedInAt  = "bananagit_hosting_signed_in_at"
+	keySignedInUID = "bananagit_signed_in_uid"
 	// settingSignedOutAt is the user setting holding the latest portal sign-out of the account (Unix seconds).
 	settingSignedOutAt = "bananagit.hosting_signed_out_at"
 	// appStateSignOutCursor is where the id of the last portal sign-out applied is kept, per source.
@@ -77,15 +83,13 @@ func signOutClient(source *auth_model.Source) (*bananawiki.SignOutClient, error)
 }
 
 // AfterHostingSignIn runs once an OAuth2 sign-in of an existing account has its new session
-// (handleOAuth2SignIn): it marks an SSO session for the sign-out check and, when the portal
+// (handleOAuth2SignIn): it marks the session for the sign-out check and, when the portal
 // sign-in asked to stay signed in, gives the browser the "Remember this device" cookie. Never while acting.
 func AfterHostingSignIn(ctx *context.Context, source *auth_model.Source, u *user_model.User, gothUser goth.User, acting *bananagit_module.Acting) {
 	if !IsHostingSource(source) {
 		return
 	}
-	if err := ctx.Session.Set(KeyHostingSignedInAt, time.Now().Unix()); err != nil {
-		log.Error("BananaGit: marking the SSO session of %s: %v", u.Name, err)
-	}
+	markSignedIn(ctx, u.ID, time.Now().Unix())
 	if acting != nil || !bananawiki.KeepSignedIn(gothUser.RawData) {
 		return
 	}
@@ -110,9 +114,40 @@ func AfterRememberedSignIn(ctx *context.Context, u *user_model.User, tokenExpire
 		return
 	}
 	issued := min(int64(tokenExpires)-int64(setting.LogInRememberDays)*timeutil.Day, time.Now().Unix())
-	if err := ctx.Session.Set(KeyHostingSignedInAt, issued); err != nil {
-		log.Error("BananaGit: marking the restored session of %s: %v", u.Name, err)
+	markSignedIn(ctx, u.ID, issued)
+}
+
+func markSignedIn(ctx *context.Context, uid, at int64) {
+	for key, value := range map[string]int64{KeySignedInAt: at, keySignedInUID: uid} {
+		if err := ctx.Session.Set(key, value); err != nil {
+			log.Error("BananaGit: marking the session of user %d: %v", uid, err)
+		}
 	}
+}
+
+// signedInAt is when uid signed in to this session, if that is known. A session from before the mark said whose
+// it is had it from a portal sign-in only, which was always its user's.
+func signedInAt(ctx *context.Context, uid int64) (int64, bool) {
+	at, ok := ctx.Session.Get(KeySignedInAt).(int64)
+	if owner, has := ctx.Session.Get(keySignedInUID).(int64); has && owner != uid {
+		return 0, false
+	}
+	return at, ok
+}
+
+// sessionOwner is who signed in to this browser session: the administrator while impersonating, else the signed-in
+// user; 0 without one (a token or basic authentication).
+func sessionOwner(ctx *context.Context) int64 {
+	if ctx.Doer == nil || ctx.Session == nil {
+		return 0
+	}
+	if uid, _ := ctx.Session.Get(session.KeyUID).(int64); uid == 0 || uid != ctx.Doer.ID {
+		return 0
+	}
+	if admin := auth_service.ImpersonatorUserID(ctx.Session); admin != 0 {
+		return admin
+	}
+	return ctx.Doer.ID
 }
 
 // hostingSub is the portal account linked to u through source, or "".
@@ -174,27 +209,92 @@ func signedOutAt(ctx stdctx.Context, uid int64) int64 {
 	return at
 }
 
-// SignOutGuard runs on every web request after authentication: a session that started through SSO
-// ends when the portal signed the account out after it started.
+// SignOutGuard runs on every web request after authentication: a session ends when the portal signed out the account
+// of whoever signed in to it, after it started. An administrator who is no longer one stops impersonating too.
 func SignOutGuard(ctx *context.Context) {
-	if ctx.Doer == nil || ctx.Session == nil {
+	owner := sessionOwner(ctx)
+	if owner == 0 {
 		return
 	}
-	signedIn, ok := ctx.Session.Get(KeyHostingSignedInAt).(int64)
-	if !ok {
+	if owner != ctx.Doer.ID {
+		admin, err := user_model.GetUserByID(ctx, owner)
+		if err != nil || !admin.IsActive || admin.ProhibitLogin || !admin.IsAdmin {
+			log.Warn("BananaGit: ended a session impersonating %s: user %d is not an administrator any more", ctx.Doer.Name, owner)
+			endSession(ctx)
+			ctx.Redirect(setting.AppSubURL + "/")
+			return
+		}
+	}
+	signedIn, known := signedInAt(ctx, owner)
+	if !known {
+		markSignedIn(ctx, owner, time.Now().Unix()) // a password sign-in: this is its first request
 		return
 	}
-	if out := signedOutAt(ctx, ctx.Doer.ID); out == 0 || out < signedIn {
+	if out := signedOutAt(ctx, owner); out == 0 || out < signedIn {
 		return
 	}
-	log.Info("BananaGit: ended the session of %s: signed out on BananaWiki Hosting", ctx.Doer.Name)
+	log.Info("BananaGit: ended the session of user %d: signed out on BananaWiki Hosting", owner)
+	endSession(ctx)
+	ctx.Flash.Info(ctx.Tr("bananagit.signout.ended"))
+	ctx.Redirect(setting.AppSubURL + "/")
+}
+
+func endSession(ctx *context.Context) {
 	_ = ctx.Session.Flush()
 	_ = ctx.Session.Destroy(ctx.Resp, ctx.Req)
 	ctx.DeleteSiteCookie(setting.CookieRememberName)
 	middleware.DeleteRedirectToCookie(ctx.Resp)
 	ctx.Doer, ctx.IsSigned = nil, false
-	ctx.Flash.Info(ctx.Tr("bananagit.signout.ended"))
-	ctx.Redirect(setting.AppSubURL + "/")
+}
+
+// endSessionsBefore makes the sessions of uid that started at or before unix end at their next request, and its
+// "Remember this device" cookies stop working.
+func endSessionsBefore(ctx stdctx.Context, uid, unix int64) error {
+	if unix > signedOutAt(ctx, uid) {
+		if err := user_model.SetUserSetting(ctx, uid, settingSignedOutAt, strconv.FormatInt(unix, 10)); err != nil {
+			return err
+		}
+	}
+	return auth_model.DeleteAuthTokensByUserID(ctx, uid)
+}
+
+// tellPortalDisconnected withdraws the consent of a disconnected account on the portal. Best effort and in the
+// background, as signing out.
+func tellPortalDisconnected(source *auth_model.Source, sub string) {
+	client, err := signOutClient(source)
+	if err != nil {
+		log.Warn("BananaGit: telling BananaWiki Hosting about a disconnected account: %v", err)
+		return
+	}
+	go func() {
+		ctx, cancel := stdctx.WithTimeout(graceful.GetManager().ShutdownContext(), signOutTimeout)
+		defer cancel()
+		if err := client.Disconnected(ctx, sub); err != nil {
+			log.Warn("BananaGit: telling BananaWiki Hosting about a disconnected account: %v", err)
+		}
+	}()
+}
+
+// BeforeUnlink runs before a user removes one of their account links; what it returns runs once that is done. For a
+// BananaWiki Hosting account the consent there goes too, and so do the user's sessions on other devices.
+func BeforeUnlink(ctx *context.Context, sourceID int64) (done func()) {
+	source, err := auth_model.GetSourceByID(ctx, sourceID)
+	if err != nil || !IsHostingSource(source) {
+		return func() {}
+	}
+	sub, err := hostingSub(ctx, source, ctx.Doer)
+	if err != nil || sub == "" {
+		return func() {}
+	}
+	return func() {
+		tellPortalDisconnected(source, sub)
+		now := time.Now().Unix()
+		if err := endSessionsBefore(ctx, ctx.Doer.ID, now); err != nil {
+			log.Error("BananaGit: ending the other sessions of %s: %v", ctx.Doer.Name, err)
+			return
+		}
+		markSignedIn(ctx, sessionOwner(ctx), now+1) // this one stays
+	}
 }
 
 // signOut records a portal sign-out of the account linked to sub: its sessions from before it end at their
@@ -204,13 +304,8 @@ func signOut(ctx stdctx.Context, source *auth_model.Source, sub string, at time.
 	if err != nil || !has {
 		return false, err
 	}
-	unix := min(at.Unix(), time.Now().Unix()) // never later than now: later sessions are not reached
-	if unix > signedOutAt(ctx, link.UserID) {
-		if err := user_model.SetUserSetting(ctx, link.UserID, settingSignedOutAt, strconv.FormatInt(unix, 10)); err != nil {
-			return false, err
-		}
-	}
-	return true, auth_model.DeleteAuthTokensByUserID(ctx, link.UserID)
+	// Never later than now: later sessions are not reached.
+	return true, endSessionsBefore(ctx, link.UserID, min(at.Unix(), time.Now().Unix()))
 }
 
 // rawUnix reads a Unix time stored in a link's raw data (JSON numbers come back as float64).
@@ -351,10 +446,13 @@ func ApplySignOuts(ctx stdctx.Context) error {
 			}
 			cursor = max(cursor, event.ID)
 		}
+		if len(events) == 0 {
+			break
+		}
 		if err := system_model.SaveAppStateContent(ctx, key, strconv.FormatInt(cursor, 10)); err != nil {
 			return err
 		}
-		if !more || len(events) == 0 {
+		if !more {
 			break
 		}
 	}

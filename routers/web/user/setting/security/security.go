@@ -17,6 +17,7 @@ import (
 	"gitea.dev/modules/templates"
 	"gitea.dev/services/audit"
 	"gitea.dev/services/auth/source/oauth2"
+	bananagit_service "gitea.dev/services/bananagit"
 	"gitea.dev/services/context"
 )
 
@@ -57,9 +58,11 @@ func DeleteAccountLink(ctx *context.Context) {
 	if id <= 0 {
 		ctx.Flash.Error("Account link id is not given")
 	} else {
+		done := bananagit_service.BeforeUnlink(ctx, id) // BananaGit: the portal and the other sessions
 		if _, err := user_model.RemoveAccountLink(ctx, ctx.Doer, id); err != nil {
 			ctx.Flash.Error("RemoveAccountLink: " + err.Error())
 		} else {
+			done() // BananaGit
 			audit.Record(ctx, audit_model.UserExternalLoginRemove, ctx.Doer, "auth_source_id", id)
 
 			ctx.Flash.Success(ctx.Tr("settings.remove_account_link_success"))

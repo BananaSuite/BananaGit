@@ -358,6 +358,14 @@ func Unlink(ctx context.Context, doer *user_model.User, source *auth_model.Sourc
 	for _, l := range links {
 		subs = append(subs, l.ExternalID)
 	}
+	for _, sub := range subs {
+		tellPortalDisconnected(source, sub)
+	}
+	if u.ID != doer.ID {
+		if err := endSessionsBefore(ctx, u.ID, time.Now().Unix()); err != nil {
+			log.Error("BananaGit: signing %s out: %v", u.Name, err)
+		}
+	}
 	log.Info("BananaGit account links: %s unlinked %s from BananaWiki Hosting account %s", doer.Name, u.Name, strings.Join(subs, ", "))
 	if err := system_model.CreateNotice(ctx, system_model.NoticeTask, "%s unlinked BananaGit account %s from BananaWiki Hosting account %s (source %s)",
 		doer.Name, u.Name, strings.Join(subs, ", "), source.Name); err != nil {
