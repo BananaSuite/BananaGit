@@ -53,6 +53,10 @@ def _ini_value(value: str | None) -> str:
     return value[1:-1] if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"" else value
 
 
+def _why(error: BaseException) -> str:
+    return str(error)[:2000] if isinstance(error, Exception) else "The update was interrupted."
+
+
 def _read(path: Path, default: dict) -> dict:
     return {**default, **json.loads(path.read_text())} if path.exists() else dict(default)
 
@@ -273,38 +277,39 @@ class Manager:
         try:
             # Prepared next to the running release; the service keeps serving.
             download(url, tag, asset, expected_checksum(message, asset), release / "bananagit")
-        except Exception as error:
+        except BaseException as error:
             shutil.rmtree(release, ignore_errors=True)
-            self.event("failed", version=version, reason=str(error))
+            self.event("failed", version=version, reason=_why(error))
             raise
         previous = (self.root / "current").resolve()
         self.run("systemctl", "stop", service)
         try:
             backup = self.backup(settings, previous)
-        except Exception as error:
+        except BaseException as error:  # also Ctrl+C: the service must not stay off
             self.run("systemctl", "start", service)  # nothing was switched
-            self.event("failed", version=version, reason=f"Backup failed: {error}")
+            self.event("failed", version=version, reason=f"Backup failed: {_why(error)}")
             raise
         try:
             self.switch(version)
             self.run("systemctl", "start", service)  # the new binary migrates the database as it starts
             if not self.healthy(settings):
                 raise UpdateError("The new release did not pass its health check.")
-        except Exception as error:
+        except BaseException as error:
             self.run("systemctl", "stop", service, check=False)
             self.switch(previous.parent.name)
-            _write(self.config / "failed.json", {"version": version, "reason": str(error)[:2000]})
+            if isinstance(error, Exception):  # stopped from outside says nothing about the release
+                _write(self.config / "failed.json", {"version": version, "reason": str(error)[:2000]})
             try:
                 self.restore_database(settings, backup)
             except Exception as problem:
                 self.event("rollback_failed", version=version, restored_version=installed, backup=str(backup),
-                           reason=str(error)[:2000], problem=str(problem)[:2000])
-                raise UpdateError(f"The new release failed ({error}) and the database could not be put back "
+                           reason=_why(error), problem=str(problem)[:2000])
+                raise UpdateError(f"The new release failed ({_why(error)}) and the database could not be put back "
                                   f"({problem}). The service is stopped; the copy is in {backup}. See \"Rolling back "
                                   "by hand\" in bananagit/docs/updating.md.") from error
             self.run("systemctl", "start", service)
             self.event("rolled_back", version=version, restored_version=installed, backup=str(backup),
-                       reason=str(error)[:2000], healthy=self.healthy(settings))
+                       reason=_why(error), healthy=self.healthy(settings))
             raise
         (self.config / "failed.json").unlink(missing_ok=True)
         _write(self.config / "settings.json", {**settings, "version": version})

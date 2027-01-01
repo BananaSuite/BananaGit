@@ -175,6 +175,9 @@ release that last failed, and why) and `history.jsonl` (one line per run).
 * **`rollback_failed`:** the new release failed and the database could not be
   put back, so the service stays stopped. Fix the cause named in the message
   (a database server that does not answer, a full disk), then roll back by hand.
+* **Interrupted** (Ctrl+C, a shutdown): the service starts again with the old
+  release, and the database as it was if the new one had already started. The
+  release does not count as failed.
 * **`There are no trusted release keys`:** see the beginning of this page.
 * **Rolling back by hand:** stop the service, point `current` at the previous
   binary in `releases/`, restore `backups/before-update-<time>/database.*`,

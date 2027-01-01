@@ -194,6 +194,31 @@ class Update(unittest.TestCase):
         last = json.loads((self.root / "config/history.jsonl").read_text().splitlines()[-1])
         self.assertEqual((last["outcome"], last["backup"]), ("rollback_failed", str(self.backup)))
 
+    def test_an_interrupted_update_leaves_the_old_release_running(self):
+        """Ctrl+C, or systemd's time limit: in the backup, and while waiting for the new release."""
+        commands, restored = [], []
+
+        def run(manager, *command, **options):
+            commands.append(command)
+            return subprocess.CompletedProcess(command, 0)
+
+        def interrupt(*_arguments):
+            raise KeyboardInterrupt
+
+        with mock.patch.object(Manager, "run", run), \
+                mock.patch.object(Manager, "restore_database", lambda manager, settings, folder: restored.append(folder)):
+            with mock.patch.object(Manager, "backup", interrupt), self.assertRaises(KeyboardInterrupt):
+                self.manager.update()
+            self.assertEqual((commands[-1], restored), (("systemctl", "start", "bananagit"), []))
+            with mock.patch.object(Manager, "healthy", mock.Mock(side_effect=[KeyboardInterrupt, True])), \
+                    self.assertRaises(KeyboardInterrupt):
+                self.manager.update()
+        self.assertEqual((commands[-1], restored), (("systemctl", "start", "bananagit"), [self.backup]))
+        self.assertEqual(Path(self.root / "current").resolve().parent.name, "28.5.0.1")
+        self.assertFalse((self.root / "config/failed.json").exists(), "the release itself did not fail")
+        last = json.loads((self.root / "config/history.jsonl").read_text().splitlines()[-1])
+        self.assertEqual((last["outcome"], last["reason"]), ("rolled_back", "The update was interrupted."))
+
     def test_one_update_at_a_time(self):
         with self.manager.alone():
             with self.assertRaisesRegex(UpdateError, "Another update is running"):

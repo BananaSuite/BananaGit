@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import shutil
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -21,6 +22,8 @@ After=network-online.target
 Type=oneshot
 ExecStart={command} --root {root} update --automatic
 TimeoutStartSec=3600
+# Time to put the old release and its database back when it is stopped.
+TimeoutStopSec=1800
 """
 TIMER = """# Managed by BananaSuite
 [Unit]
@@ -68,6 +71,13 @@ def set_updates(manager: Manager, args: argparse.Namespace) -> dict:
     return policy
 
 
+def _interrupted(*_arguments) -> None:
+    """Stop once: what puts the old release back is not interrupted by another signal."""
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    raise KeyboardInterrupt
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="bananagit-update", description=(
         "BananaGit updates. Automatic updates stay disabled until explicitly enabled."))
@@ -88,6 +98,9 @@ def main() -> int:
     updates.add_argument("--allow-unsigned", action="store_true")
     args = parser.parse_args()
     manager = Manager(args.root)
+    # systemd (a time limit, a shutdown) asks with SIGTERM: clean up as after Ctrl+C, and start the service again.
+    signal.signal(signal.SIGTERM, _interrupted)
+    signal.signal(signal.SIGINT, _interrupted)
     try:
         if args.command == "check":
             result = manager.check()
@@ -98,6 +111,9 @@ def main() -> int:
     except (UpdateError, subprocess.SubprocessError, OSError) as error:
         print(f"bananagit-update: {error}", file=sys.stderr)
         return 1
+    except KeyboardInterrupt:
+        print("bananagit-update: interrupted. config/history.jsonl says what was put back.", file=sys.stderr)
+        return 130
     print(json.dumps(result, indent=2))
     return 0
 
