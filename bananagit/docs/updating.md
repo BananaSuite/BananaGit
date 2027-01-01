@@ -20,6 +20,14 @@ say so), copy them again from a checkout of the release:
 sudo cp -r BananaGit/bananagit/updater BananaGit/bananagit/bananagit-update /opt/bananagit/
 ```
 
+## Together with the rest of BananaSuite
+
+On a server that also runs BananaWiki or BananaChat (after 1.9.8), `sudo
+bananasuite update` updates all of them, BananaGit last, each with its own
+updater and rules. `sudo bananasuite check` shows what it would do. It finds
+BananaGit when `bananagit-update` is set up as described below, and it never adds
+`--allow-unsigned`: without trusted keys BananaGit is reported and left as it is.
+
 ## What an update does
 
 1. **Find the release.** The update source's release tags (`vX.Y.Z.N`) are
