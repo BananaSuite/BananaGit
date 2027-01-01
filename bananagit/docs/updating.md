@@ -61,7 +61,9 @@ BananaGit when `bananagit-update` is set up as described below, and it never add
 7. **Clean up.** Backups beyond the retention count (3) and releases other
    than the new and the previous one are removed.
 
-Every run appends its result to `config/history.jsonl`.
+Every run appends its result to `config/history.jsonl`. Only one runs at a time:
+a second one (the timer's, say, while you run one by hand) stops at once with
+`Another update is running`.
 
 ## Automatic updates
 

@@ -194,6 +194,14 @@ class Update(unittest.TestCase):
         last = json.loads((self.root / "config/history.jsonl").read_text().splitlines()[-1])
         self.assertEqual((last["outcome"], last["backup"]), ("rollback_failed", str(self.backup)))
 
+    def test_one_update_at_a_time(self):
+        with self.manager.alone():
+            with self.assertRaisesRegex(UpdateError, "Another update is running"):
+                Manager(self.root).update()
+            self.assertFalse((self.root / "releases/28.5.0.2").exists())
+        with mock.patch.object(Manager, "healthy", lambda manager, settings: True):
+            self.assertEqual(self.manager.update()["outcome"], "complete", "the lock ends with the update")
+
     def test_never_a_downgrade(self):
         (self.root / "config/settings.json").write_text(json.dumps({"version": "28.5.0.3"}))
         self.assertEqual(self.manager.update()["outcome"], "current")

@@ -16,6 +16,8 @@ link or a path planted there leads nowhere the service could not go by itself.
 from __future__ import annotations
 
 import configparser
+import contextlib
+import fcntl
 import json
 import os
 import platform as host
@@ -77,6 +79,16 @@ class Manager:
     def signers(self) -> Path | None:
         path = self.config / "allowed_signers"
         return path if path.exists() else None
+
+    @contextlib.contextmanager
+    def alone(self):
+        """One update at a time: the timer's and one run by hand would stop, switch and prune under each other."""
+        with (self.config / "update.lock").open("w") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise UpdateError("Another update is running. Wait for it to finish.") from None
+            yield
 
     def event(self, outcome: str, **details) -> dict:
         record = {"time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "outcome": outcome, **details}
@@ -216,6 +228,11 @@ class Manager:
                 "update": (version_of(tag) or ()) > (version_of("v" + settings["version"]) or ())}
 
     def update(self, *, automatic: bool = False, allow_unsigned: bool = False) -> dict:
+        """:meth:`_update`, one at a time."""
+        with self.alone():
+            return self._update(automatic=automatic, allow_unsigned=allow_unsigned)
+
+    def _update(self, *, automatic: bool, allow_unsigned: bool) -> dict:
         """Install the newest release. An automatic run skips a release that was rolled back; one run by hand
         tries it again. Without trusted keys nothing is installed, unless the administrator accepted that."""
         settings, policy = self.settings(), self.policy()
