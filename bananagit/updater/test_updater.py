@@ -295,6 +295,12 @@ class ServiceRights(unittest.TestCase):
         self.assertEqual(self.database.stat().st_uid, pwd.getpwnam("nobody").pw_uid)
         self.assertFalse((self.home / "gitea.db-wal").exists())
 
+    def test_a_backup_that_fails_leaves_no_part_behind(self):
+        self.binary.write_text("#!/bin/sh\nhead -c 100000 /dev/zero\necho No space left on device >&2\nexit 1\n")
+        with self.assertRaisesRegex(UpdateError, "No space left"):
+            self.manager.backup(self.settings, self.binary)
+        self.assertEqual(list((self.root / "backups").iterdir()), [])
+
     def test_a_link_in_place_of_the_database_is_not_followed_with_roots_rights(self):
         folder = self.manager.backup(self.settings, self.binary)
         self.database.unlink()

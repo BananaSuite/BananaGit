@@ -170,6 +170,16 @@ class Manager:
         with the service's rights and written to a folder only root can open."""
         folder = self.root / "backups" / ("before-update-" + time.strftime("%Y%m%d-%H%M%S", time.gmtime()))
         folder.mkdir(mode=0o700, parents=True)
+        try:
+            self._copy(settings, binary, folder)
+        except BaseException:
+            # A part of a backup restores nothing, takes the place of a whole one among those kept, and its size
+            # is often why it failed.
+            shutil.rmtree(folder, ignore_errors=True)
+            raise
+        return folder
+
+    def _copy(self, settings: dict, binary: Path, folder: Path) -> None:
         database, user = self.database(settings), settings["user"]
         kind = database.get("db_type") or "sqlite3"
         if kind == "sqlite3":
@@ -186,7 +196,6 @@ class Manager:
         with (folder / "dump.zip").open("wb") as target:
             self.run(str(binary), "dump", "--config", settings["app_ini"], "--type", "zip", "--file", "-",
                      "--skip-log", user=user, stdout=target)
-        return folder
 
     def restore_database(self, settings: dict, folder: Path) -> None:
         """Put the copy back, with the service's rights: PostgreSQL in one transaction, so all of it or nothing."""
