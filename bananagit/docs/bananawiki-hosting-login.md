@@ -147,6 +147,51 @@ PORTAL_LOOKUP_TOKEN = ...
 The portal's address comes from the token URL of the SSO
 source. Without a token the page only accepts account ids (`sub`) typed in.
 
+### Accounts managed from the portal
+
+The portal's administrators can create, disconnect and delete a person's
+BananaGit user from that person's page on the portal (**Admin → Accounts → an
+account → Connected accounts**). It is off by default. Both sides switch it on:
+
+```ini
+[bananagit]
+PORTAL_MANAGES_ACCOUNTS = true
+```
+
+and, on the portal, **Admin → Apps → BananaGit → Accounts managed from the
+portal** (on from the start for an app an administrator registered). Turn it on
+only for a portal you run or trust with that. It works with
+`DISABLE_REGISTRATION = true`, so BananaGit can stay closed to everyone the
+portal's administrators did not choose.
+
+* **Create** makes an ordinary user, never an administrator, with the user name
+  the administrator typed (or a similar one when it is taken), connected to the
+  hosting account. It gets the account's confirmed email address when that is
+  free here; otherwise an address of `[service] NO_REPLY_ADDRESS`, without
+  notifications. An existing user is never connected by its name: that takes its
+  password, or [Account links](#account-links).
+* **Somebody who signs in with SSO before they have a user** is told to ask an
+  administrator for one, while registration is closed.
+* **No password.** The user has none, and can neither set one nor get one by
+  email: SSO opens the account. They add SSH keys or access tokens for Git, as
+  everyone does. An administrator who sets a password (**Site Administration →
+  User Accounts**) makes it an ordinary user. A passkey or OpenID the person
+  adds also signs them in, without the portal, unless `SIGNIN_MODE = hosting`
+  turns those off.
+* **Disconnect** ends the user's sessions. With a password they go on as an
+  ordinary user. Without one their sign-in is disabled (**Disable sign-in**),
+  which also stops their SSH keys and access tokens. To reopen the account, set
+  a password or connect it again, and take the tick off *Disable sign-in*.
+* **Delete** works like the site administration without purging: what the user
+  wrote in other people's repositories stays, shown as *Ghost*. Nobody who owns
+  repositories or packages or belongs to an organization is deleted, nor the
+  last administrator: the portal says why, before and after.
+
+BananaGit asks the portal what to do with the cron task *Create,
+disconnect or delete accounts for BananaWiki Hosting* (`bananagit_hosting_accounts`,
+every 5 seconds), using the source's client ID and secret, and opens no address
+for it. Everything done is in the server log and in **System Notices**.
+
 ### Two-step codes
 
 Sign-ins through the SSO source do not ask for BananaGit's own
@@ -204,7 +249,9 @@ together when they share the portal:
   ends it, not the impersonated user's.
 * **Deleting the portal account** reaches BananaGit the same way, and the
   BananaGit user loses its link within seconds (reason `deleted`): it stays as
-  an ordinary user, signing in with its BananaGit password if it has one. When
+  an ordinary user, signing in with its BananaGit password. One without a
+  password has its sign-in disabled, SSH keys and access tokens included, until
+  an administrator gives it one or connects it again, and enables it. When
   the hosting administrator chose to delete the accounts in the wikis and apps
   too (reason `deleted_everywhere`), the user is deleted the way the site
   administration deletes one without purging: what it wrote in other people's
@@ -293,7 +340,11 @@ still open.
 #### Accounts by administrators only
 
 With `[service] DISABLE_REGISTRATION = true`, a portal account alone does not
-get anyone in. An administrator creates the BananaGit account (**Site
+get anyone in. The simplest way to let somebody in is from the portal, without
+any password: [Accounts managed from the
+portal](#accounts-managed-from-the-portal).
+
+Without it, an administrator creates the BananaGit account (**Site
 Administration → Identity & Access → User Accounts → Create User Account**)
 and gives its user name and password to the person. They choose "Sign in
 with SSO", sign in to the portal, and on the page that follows connect

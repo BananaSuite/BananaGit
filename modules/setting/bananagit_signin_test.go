@@ -113,13 +113,15 @@ func TestBananaGitSignInBatch(t *testing.T) {
 		assert.True(t, BananaGit.AllowActingAdmins)
 		assert.True(t, BananaGit.HostingSkipsLocal2FA)
 		assert.Empty(t, BananaGit.PortalLookupToken)
+		assert.False(t, BananaGit.PortalManagesAccounts, "only an administrator here lets the portal make accounts")
 	})
 
 	t.Run("set", func(t *testing.T) {
-		loadBananaGitTestConfig(t, "[bananagit]\nALLOW_ACTING_ADMINS = false\nHOSTING_SKIPS_LOCAL_2FA = false\nPORTAL_LOOKUP_TOKEN = \" bwt_abc \"\n")
+		loadBananaGitTestConfig(t, "[bananagit]\nALLOW_ACTING_ADMINS = false\nHOSTING_SKIPS_LOCAL_2FA = false\nPORTAL_LOOKUP_TOKEN = \" bwt_abc \"\nPORTAL_MANAGES_ACCOUNTS = true\n")
 		assert.False(t, BananaGit.AllowActingAdmins)
 		assert.False(t, BananaGit.HostingSkipsLocal2FA)
 		assert.Equal(t, "bwt_abc", BananaGit.PortalLookupToken)
+		assert.True(t, BananaGit.PortalManagesAccounts)
 	})
 
 	t.Run("token from a file", func(t *testing.T) {

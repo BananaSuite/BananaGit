@@ -21,7 +21,7 @@
 			<div class="ui tab {{if not $signin}}active{{end}}" data-tab="auth-link-signup-tab">
 				<div class="tw-flex tw-flex-col tw-gap-4 tw-max-w-2xl tw-m-auto">
 				{{if .AutoRegistrationFailedPrompt}}<div class="ui message">{{.AutoRegistrationFailedPrompt}}</div>{{end}}
-				{{if $hosting}}<p>{{if .DisableRegistration}}{{ctx.Locale.Tr "bananagit.link.signup_closed_hint"}}{{else}}{{ctx.Locale.Tr "bananagit.link.signup_hint"}}{{end}}</p>{{end}}
+				{{if $hosting}}<p>{{if and .DisableRegistration ctx.RootData.BananaGitSignIn.AccountsManaged}}{{ctx.Locale.Tr "bananagit.link.signup_managed_hint"}}{{else if .DisableRegistration}}{{ctx.Locale.Tr "bananagit.link.signup_closed_hint"}}{{else}}{{ctx.Locale.Tr "bananagit.link.signup_hint"}}{{end}}</p>{{end}}
 				{{template "user/auth/signup_inner" .}}
 				</div>
 			</div>

@@ -24,6 +24,7 @@ import (
 	"gitea.dev/services/auth"
 	"gitea.dev/services/auth/source/db"
 	"gitea.dev/services/auth/source/smtp"
+	bananagit_service "gitea.dev/services/bananagit"
 	"gitea.dev/services/context"
 	"gitea.dev/services/forms"
 	"gitea.dev/services/mailer"
@@ -69,7 +70,9 @@ func AccountPost(ctx *context.Context) {
 		return
 	}
 
-	if ctx.Doer.IsPasswordSet() && !ctx.Doer.ValidatePassword(form.OldPassword) {
+	if bananagit_service.IsSSOOnly(ctx, ctx.Doer) { // BananaGit: made from the portal, it opens only through SSO
+		ctx.Flash.Error(ctx.Tr("bananagit.sso_only.password"))
+	} else if ctx.Doer.IsPasswordSet() && !ctx.Doer.ValidatePassword(form.OldPassword) {
 		ctx.Flash.Error(ctx.Tr("settings.password_incorrect"))
 	} else if form.Password != form.Retype {
 		ctx.Flash.Error(ctx.Tr("form.password_not_match"))

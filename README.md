@@ -45,6 +45,7 @@ in this folder (`data/`, `custom/`). For a real server, see [Install](#install).
 | Look | Gitea's themes | Adds `bananagit-auto`, `bananagit-light` and `bananagit-dark` (Gitea's themes with other colours) and makes `bananagit-auto` the default |
 | Name | Default `APP_NAME` is "Gitea" | Default is "BananaGit"; the footer says "Powered by Gitea (BananaGit)" |
 | Logo | Gitea's tea cup | The BananaSuite banana (logo, favicon, default avatar) |
+| Accounts | Sign-up, or an administrator creates a user with a password | Also from BananaWiki Hosting: an administrator there creates a user without a password, connected to the person's hosting account (off by default) |
 | Updates | Replace the binary yourself | `bananagit-update`: verifies a signed release, backs up, switches, checks health and rolls back on failure; optional automatic updates |
 | Versions | `vX.Y.Z` | `vX.Y.Z.N`: Gitea's version plus our counter, e.g. `v28.5.0.1` |
 | Release binaries | Many platforms, SQLite included | `linux-amd64` and `linux-arm64`, built without SQLite by default |

@@ -25,6 +25,7 @@ import (
 	"gitea.dev/modules/session"
 	"gitea.dev/modules/setting"
 	"gitea.dev/modules/timeutil"
+	"gitea.dev/modules/util"
 	"gitea.dev/modules/web/middleware"
 	auth_service "gitea.dev/services/auth"
 	"gitea.dev/services/auth/source/oauth2"
@@ -54,6 +55,7 @@ import (
 //     ("deleted_everywhere"), the user is deleted the way an administrator deletes one without purging: what it
 //     wrote in other people's repositories stays, shown as Ghost. A user who owns repositories or packages or
 //     belongs to an organization, and the last administrator, are kept, unlinked; a system notice says why.
+//     A user kept without a password is locked: nobody could sign in to it, and its keys and tokens stop (detach).
 //     Only a link not made or used after the event is touched (linkNewerThan): a portal restored from an older
 //     backup sends its events again, and they must not reach an account linked since.
 const (
@@ -373,11 +375,12 @@ func deletedAccount(ctx stdctx.Context, source *auth_model.Source, event bananaw
 	if err != nil {
 		return err
 	}
-	if _, err := db.GetEngine(ctx).Delete(&user_model.ExternalLoginUser{ExternalID: event.AccountID, LoginSourceID: source.ID}); err != nil {
+	if err := detach(ctx, source, u); err != nil {
 		return err
 	}
+	locked := util.Iif(u.ProhibitLogin, "; it has no password, so its sign-in is disabled until an administrator sets one and enables it again", "")
 	if event.Reason != bananawiki.ReasonDeletedEverywhere {
-		deletionNotice(ctx, "BananaWiki Hosting account %s was deleted: BananaGit user %s stays, unlinked", event.AccountID, u.Name)
+		deletionNotice(ctx, "BananaWiki Hosting account %s was deleted: BananaGit user %s stays, unlinked%s", event.AccountID, u.Name, locked)
 		return nil
 	}
 	err = user_service.DeleteUser(ctx, u, false)
@@ -391,7 +394,7 @@ func deletedAccount(ctx stdctx.Context, source *auth_model.Source, event bananaw
 		log.Error("BananaGit: deleting user %s for BananaWiki Hosting: %v", u.Name, err)
 		reason = "it could not be deleted (see the log)"
 	}
-	deletionNotice(ctx, "BananaWiki Hosting account %s was deleted with its accounts: BananaGit user %s stays, unlinked, because %s", event.AccountID, u.Name, reason)
+	deletionNotice(ctx, "BananaWiki Hosting account %s was deleted with its accounts: BananaGit user %s stays, unlinked, because %s%s", event.AccountID, u.Name, reason, locked)
 	return nil
 }
 

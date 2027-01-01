@@ -38,6 +38,16 @@ func (s *SignIn) HostingOnly() bool {
 	return setting.BananaGit.SignInMode == setting.SignInModeHosting
 }
 
+// SSOOnly reports that the signed-in user was created from the portal and has no password, nor can set one.
+func (s *SignIn) SSOOnly() bool {
+	return bananagit_service.IsSSOOnly(s.ctx, s.ctx.Doer)
+}
+
+// AccountsManaged reports that the portal's administrators create the accounts here ([bananagit] PORTAL_MANAGES_ACCOUNTS).
+func (s *SignIn) AccountsManaged() bool {
+	return setting.BananaGit.PortalManagesAccounts
+}
+
 // PendingHosting is the account of the link account page when it comes from SSO, else nil.
 func (s *SignIn) PendingHosting() *PendingLink {
 	data, ok := s.ctx.Session.Get("linkAccountData").(auth.LinkAccountData)

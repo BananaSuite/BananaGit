@@ -20,6 +20,7 @@ import (
 	"gitea.dev/modules/web"
 	"gitea.dev/routers/common"
 	"gitea.dev/services/audit"
+	bananagit_service "gitea.dev/services/bananagit"
 	"gitea.dev/services/context"
 	"gitea.dev/services/forms"
 	"gitea.dev/services/mailer"
@@ -64,7 +65,7 @@ func ForgotPasswdPost(ctx *context.Context) {
 	ctx.Data["Email"] = email
 
 	u, err := user_model.GetUserByEmail(ctx, email)
-	if err == nil && !u.IsIndividual() {
+	if err == nil && (!u.IsIndividual() || bananagit_service.IsSSOOnly(ctx, u)) { // BananaGit: an account made from the portal never gets a password by email
 		err = user_model.ErrUserNotExist{}
 	}
 	if err != nil {
