@@ -232,6 +232,37 @@ class Update(unittest.TestCase):
         self.assertEqual(self.manager.update()["outcome"], "current")
 
 
+class Mistakes(unittest.TestCase):
+    """What an administrator may have written wrong is named; it used to end in a traceback."""
+
+    def setUp(self):
+        self.manager = Manager(Path(tempfile.mkdtemp()))
+        self.manager.config.mkdir()
+
+    def test_settings_that_are_not_json(self):
+        for text in ('{"version": "28.5.0.1",}', "[1]", '"x"', "\x00"):
+            (self.manager.config / "settings.json").write_text(text)
+            with self.assertRaisesRegex(UpdateError, "settings.json is not a JSON object", msg=text):
+                self.manager.settings()
+
+    def test_an_account_that_does_not_exist(self):
+        with self.assertRaisesRegex(UpdateError, "no account 'nobody-here'"):
+            self.manager.run("true", user="nobody-here")
+
+    def test_an_answer_that_is_no_health_report(self):
+        answers = [b"[]", b'{"state": 1}', b"null", b"<html>", b'{"status": "pass"}']
+
+        def urlopen(url, timeout):
+            response = mock.MagicMock(status=200)
+            response.__enter__.return_value = mock.Mock(status=200, read=lambda *_: answers.pop(0))
+            return response
+
+        with mock.patch("bananagit.updater.manager.urllib.request.urlopen", urlopen), \
+                mock.patch("bananagit.updater.manager.time.sleep"):
+            self.assertTrue(self.manager.healthy({"health_timeout": 30, "health_url": "http://127.0.0.1:3000/"}))
+        self.assertEqual(answers, [])
+
+
 class Database(unittest.TestCase):
     """How app.ini and the database are read: with the rights of the service, never with root's."""
 

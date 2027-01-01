@@ -58,7 +58,12 @@ def _why(error: BaseException) -> str:
 
 
 def _read(path: Path, default: dict) -> dict:
-    return {**default, **json.loads(path.read_text())} if path.exists() else dict(default)
+    if not path.exists():
+        return dict(default)
+    try:
+        return {**default, **json.loads(path.read_text(encoding="utf-8"))}
+    except (ValueError, TypeError) as error:
+        raise UpdateError(f"{path} is not a JSON object ({error}). Correct it; nothing was changed.") from None
 
 
 def _write(path: Path, value: dict) -> None:
@@ -110,7 +115,11 @@ class Manager:
         """
         options: dict = {}
         if user:
-            account = pwd.getpwnam(user)
+            try:
+                account = pwd.getpwnam(user)
+            except KeyError:
+                raise UpdateError(f"There is no account {user!r}: set \"user\" in {self.config / 'settings.json'} to "
+                                  "the one the service runs as.") from None
             options = {"user": account.pw_uid, "group": account.pw_gid, "umask": 0o077, "cwd": "/",
                        "extra_groups": os.getgrouplist(user, account.pw_gid), "start_new_session": True,
                        "env": {"PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
@@ -127,9 +136,9 @@ class Manager:
         while time.monotonic() < deadline:
             try:
                 with urllib.request.urlopen(settings["health_url"], timeout=5) as response:  # noqa: S310
-                    if response.status == 200 and json.load(response).get("status") == "pass":
+                    if response.status == 200 and json.load(response)["status"] == "pass":
                         return True
-            except (OSError, ValueError):
+            except (OSError, ValueError, LookupError, TypeError):
                 pass
             time.sleep(3)
         return False
@@ -147,7 +156,10 @@ class Manager:
         values with the service's rights only."""
         text = self.run("cat", "--", settings["app_ini"], user=settings["user"]).stdout
         parser = configparser.ConfigParser(interpolation=None, strict=False, allow_no_value=True)
-        parser.read_string("[DEFAULT]\n" + "\n".join(line.strip() for line in text.splitlines()))
+        try:
+            parser.read_string("[DEFAULT]\n" + "\n".join(line.strip() for line in text.splitlines()))
+        except configparser.Error as error:
+            raise UpdateError(f"{settings['app_ini']} cannot be read: {error}") from None
         if not parser.has_section("database"):
             return {}
         return {key: _ini_value(value) for key, value in parser["database"].items()}
