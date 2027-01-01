@@ -13,8 +13,9 @@ in `/opt/bananagit/config/allowed_signers` first. Without that file, `update`
 stops before it changes anything; `update --allow-unsigned` installs anyway,
 that once.
 
-The updater does not update itself. When its files change (the release notes
-say so), copy them again from a checkout of the release:
+The updater does not update itself. When its files change (they did with
+BananaSuite 1.9.9-rev2: one update at a time, and an interrupted one puts the
+old release back), copy them again from a checkout of the release:
 
 ```sh
 sudo cp -r BananaGit/bananagit/updater BananaGit/bananagit/bananagit-update /opt/bananagit/
@@ -22,7 +23,7 @@ sudo cp -r BananaGit/bananagit/updater BananaGit/bananagit/bananagit-update /opt
 
 ## Together with the rest of BananaSuite
 
-On a server that also runs BananaWiki or BananaChat (after 1.9.8), `sudo
+On a server that also runs BananaWiki or BananaChat 1.9.9-rev2 or later, `sudo
 bananasuite update` updates all of them, BananaGit last, each with its own
 updater and rules. `sudo bananasuite check` shows what it would do. It finds
 BananaGit when `bananagit-update` is set up as described below, and it never adds
